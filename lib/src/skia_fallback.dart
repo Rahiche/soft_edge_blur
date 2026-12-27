@@ -377,18 +377,28 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
     final stops = edge.computeStops();
 
     final stages = switch (_mode) {
-      BlurMode.fast => const <(double, double, bool)>[(1.0, 1.0, true)],
-      BlurMode.progressive when maxSigma > 4.0 =>
-        const <(double, double, bool)>[(1.0, 0.28, true), (0.68, 1.0, false)],
-      BlurMode.ultra when maxSigma >= 12.0 => const <(double, double, bool)>[
-        (1.0, 0.18, false),
-        (0.72, 0.50, false),
-        (0.48, 1.0, true),
+      BlurMode.fast => const <(double, double, double?, bool)>[
+        (1.0, 1.0, null, true),
       ],
-      _ => const <(double, double, bool)>[(1.0, 1.0, true)],
+      BlurMode.progressive when maxSigma > 3.0 =>
+        const <(double, double, double?, bool)>[
+          (1.00, 0.08, 0.72, true),
+          (0.84, 0.22, 0.58, false),
+          (0.65, 0.50, 0.42, false),
+          (0.45, 1.00, 0.25, false),
+        ],
+      BlurMode.ultra when maxSigma >= 8.0 =>
+        const <(double, double, double?, bool)>[
+          (1.00, 0.06, 0.78, true),
+          (0.86, 0.16, 0.65, false),
+          (0.70, 0.34, 0.52, false),
+          (0.52, 0.62, 0.38, false),
+          (0.36, 1.00, 0.22, false),
+        ],
+      _ => const <(double, double, double?, bool)>[(1.0, 1.0, null, true)],
     };
 
-    for (final (sizeScale, sigmaScale, applyTint) in stages) {
+    for (final (sizeScale, sigmaScale, fadeStart, applyTint) in stages) {
       final stageRect = _scaleEdgeRect(edge.type, edgeRect, sizeScale);
       if (stageRect.isEmpty) continue;
 
@@ -425,7 +435,23 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
         }
       }
 
-      final gradient = _buildMaskGradient(edge.type, stageRect, stops);
+      final stageStops = fadeStart == null
+          ? stops
+          : List<(double, double)>.generate(6, (i) {
+              final localT = i / 5.0;
+              final double alpha;
+              if (localT <= fadeStart) {
+                alpha = 1.0;
+              } else {
+                final u = ((localT - fadeStart) / (1.0 - fadeStart)).clamp(
+                  0.0,
+                  1.0,
+                );
+                alpha = 1.0 - (u * u * (3.0 - 2.0 * u));
+              }
+              return (localT, alpha);
+            });
+      final gradient = _buildMaskGradient(edge.type, stageRect, stageStops);
       final maskPaint = Paint()
         ..shader = gradient
         ..blendMode = BlendMode.dstIn;

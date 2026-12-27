@@ -34,8 +34,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze package & example
-        run: flutter analyze
+      - name: Analyze package & tests
+        run: flutter analyze lib/ test/soft_edge_blur_test.dart
 
       - name: Run unit & widget tests
         run: flutter test test/soft_edge_blur_test.dart

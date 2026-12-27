@@ -1,8 +1,18 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soft_edge_blur/soft_edge_blur.dart';
+
+Widget _wrapApp(Widget child) {
+  return Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: const MediaQueryData(size: Size(400, 800), devicePixelRatio: 2.0),
+      child: child,
+    ),
+  );
+}
 
 void main() {
   group('ControlPoint', () {
@@ -95,15 +105,13 @@ void main() {
   group('SoftEdgeBlur widget', () {
     testWidgets('builds without error with multiple edges', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SoftEdgeBlur(
-              edges: const [
-                EdgeBlur.top(size: 40, sigma: 10),
-                EdgeBlur.bottom(size: 40, sigma: 10),
-              ],
-              child: const SizedBox(width: 200, height: 200),
-            ),
+        _wrapApp(
+          SoftEdgeBlur(
+            edges: const [
+              EdgeBlur.top(size: 40, sigma: 10),
+              EdgeBlur.bottom(size: 40, sigma: 10),
+            ],
+            child: const SizedBox(width: 200, height: 200),
           ),
         ),
       );
@@ -139,7 +147,7 @@ void main() {
           child: const SizedBox(width: 200, height: 200),
         ),
       ]) {
-        await tester.pumpWidget(MaterialApp(home: Scaffold(body: widget)));
+        await tester.pumpWidget(_wrapApp(widget));
         expect(find.byType(SoftEdgeBlur), findsOneWidget);
       }
     });
@@ -148,28 +156,24 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SoftEdgeBlur.top(
-              size: 50,
-              sigma: 20,
-              enabled: false,
-              child: const ColoredBox(color: Colors.red),
-            ),
+        _wrapApp(
+          SoftEdgeBlur.top(
+            size: 50,
+            sigma: 20,
+            enabled: false,
+            child: const ColoredBox(color: Color(0xFFFF0000)),
           ),
         ),
       );
       expect(find.byType(ClipRect), findsNothing);
-      expect(find.byType(ColoredBox), findsWidgets);
+      expect(find.byType(ColoredBox), findsOneWidget);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SoftEdgeBlur.top(
-              size: 50,
-              sigma: 0,
-              child: const ColoredBox(color: Colors.blue),
-            ),
+        _wrapApp(
+          SoftEdgeBlur.top(
+            size: 50,
+            sigma: 0,
+            child: const ColoredBox(color: Color(0xFF0000FF)),
           ),
         ),
       );
@@ -193,34 +197,36 @@ void main() {
   });
 
   group('SoftEdgeBackdrop widget', () {
-    testWidgets('works inside AppBar.flexibleSpace and Stack', (tester) async {
+    testWidgets('works inside Stack header and bottom bar', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            extendBodyBehindAppBar: true,
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              title: const Text('Frosted'),
-              flexibleSpace: SoftEdgeBackdrop.top(
-                sigma: 20,
-                tintColor: const Color(0x33000000),
+        _wrapApp(
+          Stack(
+            children: [
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF008080)),
               ),
-            ),
-            body: Stack(
-              children: [
-                const ColoredBox(color: Colors.teal),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 80,
-                  child: SoftEdgeBackdrop.bottom(
-                    sigma: 20,
-                    child: const Center(child: Text('Bottom Bar')),
-                  ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 100,
+                child: SoftEdgeBackdrop.top(
+                  sigma: 20,
+                  tintColor: const Color(0x33000000),
+                  child: const Center(child: Text('Frosted')),
                 ),
-              ],
-            ),
+              ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 80,
+                child: SoftEdgeBackdrop.bottom(
+                  sigma: 20,
+                  child: const Center(child: Text('Bottom Bar')),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -246,25 +252,21 @@ void main() {
   group('AnimatedSoftEdgeBlur & ScrollEdgeBlur', () {
     testWidgets('AnimatedSoftEdgeBlur animates sigma smoothly', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: AnimatedSoftEdgeBlur(
-              duration: Duration(milliseconds: 200),
-              edges: [EdgeBlur.top(size: 40, sigma: 0)],
-              child: SizedBox(width: 200, height: 200),
-            ),
+        _wrapApp(
+          const AnimatedSoftEdgeBlur(
+            duration: Duration(milliseconds: 200),
+            edges: [EdgeBlur.top(size: 40, sigma: 0)],
+            child: SizedBox(width: 200, height: 200),
           ),
         ),
       );
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: AnimatedSoftEdgeBlur(
-              duration: Duration(milliseconds: 200),
-              edges: [EdgeBlur.top(size: 80, sigma: 24)],
-              child: SizedBox(width: 200, height: 200),
-            ),
+        _wrapApp(
+          const AnimatedSoftEdgeBlur(
+            duration: Duration(milliseconds: 200),
+            edges: [EdgeBlur.top(size: 80, sigma: 24)],
+            child: SizedBox(width: 200, height: 200),
           ),
         ),
       );
@@ -281,20 +283,18 @@ void main() {
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ScrollEdgeBlur(
+        _wrapApp(
+          ScrollEdgeBlur(
+            controller: controller,
+            scrollThreshold: 40,
+            edges: const [
+              EdgeBlur.top(size: 60, sigma: 20),
+              EdgeBlur.bottom(size: 60, sigma: 20),
+            ],
+            child: ListView.builder(
               controller: controller,
-              scrollThreshold: 40,
-              edges: const [
-                EdgeBlur.top(size: 60, sigma: 20),
-                EdgeBlur.bottom(size: 60, sigma: 20),
-              ],
-              child: ListView.builder(
-                controller: controller,
-                itemCount: 40,
-                itemBuilder: (_, i) => SizedBox(height: 50, child: Text('$i')),
-              ),
+              itemCount: 40,
+              itemBuilder: (_, i) => SizedBox(height: 50, child: Text('$i')),
             ),
           ),
         ),

@@ -35,7 +35,7 @@ class EdgeBlur {
     this.curve,
     this.tintColor,
     this.tintGradient,
-    this.tileMode = ui.TileMode.clamp,
+    this.tileMode = ui.TileMode.mirror,
     this.vibrancy = 0.0,
     this.dither = true,
   }) : assert(size >= 0.0, 'size must be non-negative'),
@@ -61,7 +61,7 @@ class EdgeBlur {
     Curve? curve,
     Color? tintColor,
     LinearGradient? tintGradient,
-    ui.TileMode tileMode = ui.TileMode.clamp,
+    ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
   }) : this(
@@ -91,7 +91,7 @@ class EdgeBlur {
     Curve? curve,
     Color? tintColor,
     LinearGradient? tintGradient,
-    ui.TileMode tileMode = ui.TileMode.clamp,
+    ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
   }) : this(
@@ -121,7 +121,7 @@ class EdgeBlur {
     Curve? curve,
     Color? tintColor,
     LinearGradient? tintGradient,
-    ui.TileMode tileMode = ui.TileMode.clamp,
+    ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
   }) : this(
@@ -151,7 +151,7 @@ class EdgeBlur {
     Curve? curve,
     Color? tintColor,
     LinearGradient? tintGradient,
-    ui.TileMode tileMode = ui.TileMode.clamp,
+    ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
   }) : this(

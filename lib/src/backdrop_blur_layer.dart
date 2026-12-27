@@ -8,80 +8,163 @@ import 'blur_mode.dart';
 import 'edge_blur.dart';
 import 'edge_type.dart';
 
-/// Describes one pyramid blur stage for an [EdgeBlur].
+/// Describes one geometric octave stage of the progressive optical blur pyramid.
 class _BlurStageSpec {
   const _BlurStageSpec({
     required this.sizeScale,
     required this.sigmaScale,
-    required this.stopRemapStart,
+    required this.fadeStartFraction,
     required this.applyTintAndVibrancy,
   });
 
-  /// Fraction of the edge's depth covered by this stage (`0.0..1.0`).
+  /// Fraction of the edge's depth covered by this octave (`0.0..1.0`).
   final double sizeScale;
 
-  /// Fraction of the edge's target sigma applied in this stage (`0.0..1.0`).
+  /// Fraction of the edge's target sigma applied in this octave (`0.0..1.0`).
   final double sigmaScale;
 
-  /// Remaps stop positions so lower-sigma stages cover further into the edge
-  /// while higher-sigma stages concentrate smoothly near the outer edge.
-  final double stopRemapStart;
+  /// Local stop position (`0.0..1.0` within this stage's strip) where this
+  /// octave transitions from full opacity (`1.0`) to transparent (`0.0`).
+  ///
+  /// When non-null (used by multi-octave Apple-style optical progressive mode),
+  /// each octave ramps smoothly across its own band so sharp pixels (`sigma=0`)
+  /// only ever blend with the lowest-sigma octave — completely eliminating the
+  /// ghosting halo of naive single-blur masks.
+  final double? fadeStartFraction;
 
   /// Whether to apply tint color/gradient and vibrancy in this stage.
   final bool applyTintAndVibrancy;
 }
 
 List<_BlurStageSpec> _stagesForMode(BlurMode mode, double maxSigma) {
-  // Very small sigmas don't need multiple pyramid stages.
-  if (mode == BlurMode.fast || maxSigma <= 4.0) {
+  // Very small sigmas don't need multiple pyramid octaves.
+  if (mode == BlurMode.fast || maxSigma <= 3.0) {
     return const <_BlurStageSpec>[
       _BlurStageSpec(
         sizeScale: 1.0,
         sigmaScale: 1.0,
-        stopRemapStart: 0.0,
+        fadeStartFraction: null,
         applyTintAndVibrancy: true,
       ),
     ];
   }
 
-  if (mode == BlurMode.ultra && maxSigma >= 12.0) {
+  if (mode == BlurMode.ultra && maxSigma >= 8.0) {
+    // 5-octave geometric optical pyramid (Apple CAFilter variableBlur grade)
+    // for tall hero headers (180px+) and very high sigmas.
     return const <_BlurStageSpec>[
       _BlurStageSpec(
-        sizeScale: 1.0,
-        sigmaScale: 0.18,
-        stopRemapStart: 0.0,
-        applyTintAndVibrancy: false,
-      ),
-      _BlurStageSpec(
-        sizeScale: 0.72,
-        sigmaScale: 0.50,
-        stopRemapStart: 0.0,
-        applyTintAndVibrancy: false,
-      ),
-      _BlurStageSpec(
-        sizeScale: 0.48,
-        sigmaScale: 1.0,
-        stopRemapStart: 0.0,
+        sizeScale: 1.00,
+        sigmaScale: 0.06,
+        fadeStartFraction: 0.78,
         applyTintAndVibrancy: true,
+      ),
+      _BlurStageSpec(
+        sizeScale: 0.86,
+        sigmaScale: 0.16,
+        fadeStartFraction: 0.65,
+        applyTintAndVibrancy: false,
+      ),
+      _BlurStageSpec(
+        sizeScale: 0.70,
+        sigmaScale: 0.34,
+        fadeStartFraction: 0.52,
+        applyTintAndVibrancy: false,
+      ),
+      _BlurStageSpec(
+        sizeScale: 0.52,
+        sigmaScale: 0.62,
+        fadeStartFraction: 0.38,
+        applyTintAndVibrancy: false,
+      ),
+      _BlurStageSpec(
+        sizeScale: 0.36,
+        sigmaScale: 1.00,
+        fadeStartFraction: 0.22,
+        applyTintAndVibrancy: false,
       ),
     ];
   }
 
-  // BlurMode.progressive (default): 2-stage hardware-downsampled pyramid.
+  // BlurMode.progressive (default): 4-octave geometric optical pyramid
+  // matching Apple's progressive variableBlur look — zero ghosting, zero
+  // banding, while sharing a single BackdropGroup snapshot.
   return const <_BlurStageSpec>[
     _BlurStageSpec(
-      sizeScale: 1.0,
-      sigmaScale: 0.28,
-      stopRemapStart: 0.0,
+      sizeScale: 1.00,
+      sigmaScale: 0.08,
+      fadeStartFraction: 0.72,
       applyTintAndVibrancy: true,
     ),
     _BlurStageSpec(
-      sizeScale: 0.68,
-      sigmaScale: 1.0,
-      stopRemapStart: 0.0,
+      sizeScale: 0.84,
+      sigmaScale: 0.22,
+      fadeStartFraction: 0.58,
+      applyTintAndVibrancy: false,
+    ),
+    _BlurStageSpec(
+      sizeScale: 0.65,
+      sigmaScale: 0.50,
+      fadeStartFraction: 0.42,
+      applyTintAndVibrancy: false,
+    ),
+    _BlurStageSpec(
+      sizeScale: 0.45,
+      sigmaScale: 1.00,
+      fadeStartFraction: 0.25,
       applyTintAndVibrancy: false,
     ),
   ];
+}
+
+/// Computes smooth Hermite-eased stops for an octave stage, modulating against
+/// the user's [baseStops] so custom control points are always respected.
+List<(double, double)> _octaveStops(
+  List<(double, double)> baseStops,
+  _BlurStageSpec stage,
+) {
+  final start = stage.fadeStartFraction;
+  if (start == null) return baseStops;
+
+  double sampleBase(double t) {
+    if (t <= baseStops.first.$1) return baseStops.first.$2;
+    if (t >= baseStops.last.$1) return baseStops.last.$2;
+    for (int i = 0; i < baseStops.length - 1; i++) {
+      final (p0, a0) = baseStops[i];
+      final (p1, a1) = baseStops[i + 1];
+      if (t >= p0 && t <= p1) {
+        final span = p1 - p0;
+        if (span <= 1e-6) return a1;
+        return ui.lerpDouble(a0, a1, (t - p0) / span)!;
+      }
+    }
+    return baseStops.last.$2;
+  }
+
+  // Evaluate 6 stops along this stage's [0..1] local axis, combining smooth
+  // cubic octave rolloff with the user's global control-point envelope.
+  return List<(double, double)>.generate(6, (i) {
+    final localT = i / 5.0;
+    final globalT = (localT * stage.sizeScale).clamp(0.0, 1.0);
+    final userEnvelope = sampleBase(globalT);
+
+    // Cubic smoothstep rolloff from 1.0 (at localT <= start) to 0.0 (at 1.0).
+    final double octaveAlpha;
+    if (localT <= start) {
+      octaveAlpha = 1.0;
+    } else {
+      final u = ((localT - start) / (1.0 - start)).clamp(0.0, 1.0);
+      octaveAlpha = 1.0 - (u * u * (3.0 - 2.0 * u));
+    }
+    // Preserve custom non-monotonic control points (e.g. transparent->visible)
+    // while giving standard monotonic fades pure optical octave progression.
+    final bool isStandardFade =
+        baseStops.first.$2 >= 0.99 && baseStops.last.$2 <= 0.01;
+    final double combined = isStandardFade
+        ? (octaveAlpha * (userEnvelope > 0.001 ? 1.0 : 0.0))
+        : (octaveAlpha * userEnvelope);
+    return (localT, combined.clamp(0.0, 1.0));
+  });
 }
 
 /// Internal widget that renders Impeller-accelerated edge-localized
@@ -567,7 +650,7 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
           shader: _program.fragmentShader(),
           blurFilter: blurFilter,
           edgeMode: 4.0,
-          stops: stops,
+          stops: _octaveStops(stops, stage),
           edgeSizesLogical: <double>[tS, bS, lS, rS],
           vibrancy: stage.applyTintAndVibrancy ? first.vibrancy : 0.0,
           dither: stage.applyTintAndVibrancy && first.dither,
@@ -621,7 +704,7 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
           shader: _program.fragmentShader(),
           blurFilter: blurFilter,
           edgeMode: edgeModeIndex,
-          stops: stops,
+          stops: _octaveStops(stops, stage),
           edgeSizesLogical: const <double>[0, 0, 0, 0],
           vibrancy: stage.applyTintAndVibrancy ? edge.vibrancy : 0.0,
           dither: stage.applyTintAndVibrancy && edge.dither,
