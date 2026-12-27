@@ -51,8 +51,8 @@ class ScrollEdgeBlur extends StatefulWidget {
   /// Optional [BackdropKey] for [BackdropGroup].
   final BackdropKey? backdropKey;
 
-  /// Optional opt-in experimental options (including `motionAdaptiveLod` and
-  /// `kineticVelocityBlur` for 120Hz dynamic scroll LOD + anisotropic momentum).
+  /// Optional opt-in experimental GPU performance options (including
+  /// `motionAdaptiveLod` for 120Hz dynamic scroll LOD and `singlePassVogel`).
   final SoftEdgeExperimentalOptions? experimental;
 
   @override
@@ -119,8 +119,7 @@ class _ScrollEdgeBlurState extends State<ScrollEdgeBlur> {
 
   bool _onScrollNotification(ScrollNotification notification) {
     final exp = widget.experimental;
-    final bool trackVelocity =
-        exp != null && (exp.motionAdaptiveLod || exp.kineticVelocityBlur);
+    final bool trackVelocity = exp != null && exp.motionAdaptiveLod;
     double nextVel = _state.value.$3;
 
     if (trackVelocity) {
@@ -145,29 +144,18 @@ class _ScrollEdgeBlurState extends State<ScrollEdgeBlur> {
     return false;
   }
 
-  List<EdgeBlur> _scaledEdges(
-    double startT,
-    double endT,
-    double velocityNorm,
-    bool kinetic,
-  ) {
+  List<EdgeBlur> _scaledEdges(double startT, double endT) {
     return <EdgeBlur>[
-      for (final edge in widget.edges)
-        _scaleEdge(edge, startT, endT, velocityNorm, kinetic),
+      for (final edge in widget.edges) _scaleEdge(edge, startT, endT),
     ];
   }
 
-  EdgeBlur _scaleEdge(
-    EdgeBlur edge,
-    double startT,
-    double endT,
-    double velocityNorm,
-    bool kinetic,
-  ) {
+  EdgeBlur _scaleEdge(EdgeBlur edge, double startT, double endT) {
     final factor = switch (edge.type) {
       EdgeType.topEdge || EdgeType.leftEdge => startT,
       EdgeType.bottomEdge || EdgeType.rightEdge => endT,
     };
+    if (factor >= 0.999) return edge;
     if (factor <= 0.001) {
       return edge.copyWith(
         sigma: 0.0,
@@ -176,23 +164,9 @@ class _ScrollEdgeBlurState extends State<ScrollEdgeBlur> {
         vibrancy: 0.0,
       );
     }
-    double sx = edge.sigma * factor;
-    double sy = edge.effectiveSigmaY * factor;
-    if (kinetic && velocityNorm > 0.05) {
-      final isVertical =
-          edge.type == EdgeType.topEdge || edge.type == EdgeType.bottomEdge;
-      if (isVertical) {
-        sx *= (1.0 - 0.35 * velocityNorm);
-        sy *= (1.0 + 0.35 * velocityNorm);
-      } else {
-        sx *= (1.0 + 0.35 * velocityNorm);
-        sy *= (1.0 - 0.35 * velocityNorm);
-      }
-    }
-    if (factor >= 0.999 && (!kinetic || velocityNorm <= 0.05)) return edge;
     return edge.copyWith(
-      sigma: sx,
-      sigmaY: sy,
+      sigma: edge.sigma * factor,
+      sigmaY: edge.effectiveSigmaY * factor,
       tintColor: edge.tintColor?.withValues(alpha: edge.tintColor!.a * factor),
       vibrancy: edge.vibrancy * factor,
     );
@@ -202,7 +176,6 @@ class _ScrollEdgeBlurState extends State<ScrollEdgeBlur> {
   Widget build(BuildContext context) {
     final exp = widget.experimental;
     final bool lodEnabled = exp?.motionAdaptiveLod ?? false;
-    final bool kineticEnabled = exp?.kineticVelocityBlur ?? false;
 
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
@@ -210,18 +183,11 @@ class _ScrollEdgeBlurState extends State<ScrollEdgeBlur> {
         valueListenable: _state,
         child: widget.child,
         builder: (context, values, child) {
-          final edges = _scaledEdges(
-            values.$1,
-            values.$2,
-            values.$3,
-            kineticEnabled,
-          );
+          final edges = _scaledEdges(values.$1, values.$2);
           final bool fastFling = lodEnabled && values.$3 > 0.35;
           final effectiveMode = fastFling ? BlurMode.fast : widget.mode;
-          // During fast fling with motionAdaptiveLod, temporarily drop to fast
-          // 1-stage blur unless the user explicitly requested Vogel FX.
           final effectiveExp =
-              fastFling && (exp == null || !exp.usesVogelShader) ? null : exp;
+              fastFling && (exp == null || !exp.singlePassVogel) ? null : exp;
           return SoftEdgeBlur(
             edges: edges,
             mode: effectiveMode,

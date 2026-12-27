@@ -30,8 +30,8 @@ class SoftEdgeShaderManager extends ChangeNotifier {
   /// `BlurMode.hybrid`.
   ui.FragmentProgram? get kawaseProgram => _kawaseProgram;
 
-  /// The compiled experimental Nyquist pre-filtered Vogel + Liquid Glass
-  /// shader used when `SoftEdgeExperimentalOptions` is enabled.
+  /// The compiled experimental Nyquist pre-filtered Golden-Angle Vogel shader
+  /// used when `SoftEdgeExperimentalOptions.singlePassVogel` is enabled.
   ui.FragmentProgram? get vogelProgram => _vogelProgram;
 
   /// Whether shader loading failed (e.g., running in a test environment without

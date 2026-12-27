@@ -218,8 +218,8 @@ class SoftEdgeBackdrop extends StatefulWidget {
   /// [BackdropGroup].
   final BackdropKey? backdropKey;
 
-  /// Optional opt-in experimental GPU & optical features (1-pass Nyquist Vogel
-  /// engine, Liquid Glass refraction, per-pixel adaptive contrast, micro-frost).
+  /// Optional opt-in experimental GPU performance options (such as the 1-pass
+  /// Nyquist pre-filtered Golden-Angle Vogel blur).
   final SoftEdgeExperimentalOptions? experimental;
 
   static bool _hasUniqueEdgeTypes(List<EdgeBlur> edges) {

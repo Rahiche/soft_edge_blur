@@ -800,8 +800,7 @@ class _KawaseMicroPass implements _BlurPass {
 }
 
 /// Experimental single-BackdropFilter Nyquist pre-filtered Golden-Angle Vogel
-/// variable-radius blur pass with optional Liquid Glass refraction, chromatic
-/// dispersion, per-pixel adaptive contrast shield, and etched micro-frost.
+/// variable-radius progressive blur pass.
 ///
 /// Composes `outer: vogelShader` over `inner: ImageFilter.blur(sigma: 3.0)` so
 /// crisp 1–2px lines are hardware pre-filtered before Vogel sampling (~4.1x
@@ -819,7 +818,6 @@ class _NyquistVogelPass implements _BlurPass {
     required this.tileMode,
     required this.tintStart,
     required this.tintEnd,
-    required this.experimental,
     required this.backdropKey,
     this.clipPath,
   }) : clipLayer = clipPath != null
@@ -843,7 +841,6 @@ class _NyquistVogelPass implements _BlurPass {
   final ui.TileMode tileMode;
   final Color? tintStart;
   final Color? tintEnd;
-  final SoftEdgeExperimentalOptions experimental;
   final BackdropKey? backdropKey;
 
   @override
@@ -922,24 +919,35 @@ class _NyquistVogelPass implements _BlurPass {
       ..setFloat(14, stops.length.toDouble())
       ..setFloat(15, tileMode == ui.TileMode.mirror ? 1.0 : 0.0)
       ..setFloat(16, 0.0)
-      ..setFloat(17, 0.0)
-      // u_fx (18..21): refractionPx, dispersionPx, adaptiveContrast, microFrost
-      ..setFloat(18, experimental.refraction * 16.0 * avgScale)
-      ..setFloat(19, experimental.chromaticAberration * 5.0 * avgScale)
-      ..setFloat(20, experimental.adaptiveContrast)
-      ..setFloat(21, experimental.microFrost);
+      ..setFloat(17, 0.0);
 
-    // u_cp01, u_cp23, u_cp45 (22..33)
+    // u_cp01, u_cp23, u_cp45 (18..29)
     for (int i = 0; i < 6; i++) {
       final (pos, alpha) = i < stops.length ? stops[i] : stops.last;
       shader
-        ..setFloat(22 + i * 2, pos)
-        ..setFloat(22 + i * 2 + 1, alpha);
+        ..setFloat(18 + i * 2, pos)
+        ..setFloat(18 + i * 2 + 1, alpha);
     }
 
-    // u_tint (34..37)
+    // u_tint (30..33)
     if (tintStart != null) {
       final c = tintStart!;
+      shader
+        ..setFloat(30, c.r * c.a)
+        ..setFloat(31, c.g * c.a)
+        ..setFloat(32, c.b * c.a)
+        ..setFloat(33, c.a);
+    } else {
+      shader
+        ..setFloat(30, 0.0)
+        ..setFloat(31, 0.0)
+        ..setFloat(32, 0.0)
+        ..setFloat(33, 0.0);
+    }
+
+    // u_tintEnd (34..37)
+    if (tintEnd != null) {
+      final c = tintEnd!;
       shader
         ..setFloat(34, c.r * c.a)
         ..setFloat(35, c.g * c.a)
@@ -950,23 +958,7 @@ class _NyquistVogelPass implements _BlurPass {
         ..setFloat(34, 0.0)
         ..setFloat(35, 0.0)
         ..setFloat(36, 0.0)
-        ..setFloat(37, 0.0);
-    }
-
-    // u_tintEnd (38..41)
-    if (tintEnd != null) {
-      final c = tintEnd!;
-      shader
-        ..setFloat(38, c.r * c.a)
-        ..setFloat(39, c.g * c.a)
-        ..setFloat(40, c.b * c.a)
-        ..setFloat(41, c.a);
-    } else {
-      shader
-        ..setFloat(38, 0.0)
-        ..setFloat(39, 0.0)
-        ..setFloat(40, 0.0)
-        ..setFloat(41, -1.0);
+        ..setFloat(37, -1.0);
     }
 
     final shaderFilter = ui.ImageFilter.shader(shader);
@@ -1129,10 +1121,9 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
 
     final fullRect = _widgetOffset & _widgetSize;
 
-    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel +
-    // optional Liquid Glass refraction / auto-contrast / micro-frost!
+    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel blur.
     if (_experimental != null &&
-        _experimental!.usesVogelShader &&
+        _experimental!.singlePassVogel &&
         _vogelProgram != null) {
       final innerLeft = fullRect.left + leftSz;
       final innerTop = fullRect.top + topSz;
@@ -1161,7 +1152,6 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
           tileMode: first.tileMode,
           tintStart: tintStart,
           tintEnd: tintEnd,
-          experimental: _experimental!,
           backdropKey: _backdropKey,
         ),
       );
@@ -1265,10 +1255,9 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
       EdgeType.rightEdge => 3.0,
     };
 
-    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel +
-    // optional Liquid Glass refraction / auto-contrast / micro-frost!
+    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel blur.
     if (_experimental != null &&
-        _experimental!.usesVogelShader &&
+        _experimental!.singlePassVogel &&
         _vogelProgram != null) {
       final stripRect = _edgeRect(
         edge.type,
@@ -1289,7 +1278,6 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
           tileMode: edge.tileMode,
           tintStart: tintStart,
           tintEnd: tintEnd,
-          experimental: _experimental!,
           backdropKey: _backdropKey,
         ),
       );

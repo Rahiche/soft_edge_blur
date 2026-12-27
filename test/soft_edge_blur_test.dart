@@ -354,32 +354,20 @@ void main() {
     });
   });
 
-  group('Experimental GPU & Optical Mode', () {
-    test('SoftEdgeExperimentalOptions presets, equality, copyWith, bounds', () {
-      const vogel = SoftEdgeExperimentalOptions.fastVogel();
-      const glass = SoftEdgeExperimentalOptions.liquidGlass();
-      expect(vogel.singlePassVogel, isTrue);
-      expect(vogel.usesVogelShader, isTrue);
-      expect(glass.refraction, greaterThan(0));
-      expect(glass.adaptiveContrast, greaterThan(0));
-      expect(vogel, isNot(equals(glass)));
+  group('Experimental GPU Performance Options', () {
+    test('SoftEdgeExperimentalOptions equality and copyWith', () {
+      const a = SoftEdgeExperimentalOptions(singlePassVogel: true);
+      const b = SoftEdgeExperimentalOptions();
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
 
-      final copied = vogel.copyWith(adaptiveContrast: 0.7, microFrost: 0.3);
-      expect(copied.adaptiveContrast, 0.7);
-      expect(copied.microFrost, 0.3);
-      expect(
-        copied,
-        equals(vogel.copyWith(adaptiveContrast: 0.7, microFrost: 0.3)),
+      final lodOnly = a.copyWith(
+        singlePassVogel: false,
+        motionAdaptiveLod: true,
       );
-
-      expect(
-        () => SoftEdgeExperimentalOptions(refraction: 1.5),
-        throwsAssertionError,
-      );
-      expect(
-        () => SoftEdgeExperimentalOptions(adaptiveContrast: -0.1),
-        throwsAssertionError,
-      );
+      expect(lodOnly.singlePassVogel, isFalse);
+      expect(lodOnly.motionAdaptiveLod, isTrue);
+      expect(lodOnly, isNot(equals(a)));
     });
 
     testWidgets(
@@ -393,7 +381,9 @@ void main() {
                   topSize: 60,
                   bottomSize: 60,
                   sigma: 24,
-                  experimental: const SoftEdgeExperimentalOptions.liquidGlass(),
+                  experimental: const SoftEdgeExperimentalOptions(
+                    singlePassVogel: true,
+                  ),
                   child: const SizedBox(width: 300, height: 400),
                 ),
                 Positioned(
@@ -403,7 +393,9 @@ void main() {
                   height: 80,
                   child: SoftEdgeBackdrop.top(
                     sigma: 22,
-                    experimental: const SoftEdgeExperimentalOptions.fastVogel(),
+                    experimental: const SoftEdgeExperimentalOptions(
+                      singlePassVogel: true,
+                    ),
                     child: const Center(child: Text('Vogel Header')),
                   ),
                 ),
@@ -420,7 +412,6 @@ void main() {
               experimental: const SoftEdgeExperimentalOptions(
                 singlePassVogel: false,
                 motionAdaptiveLod: true,
-                kineticVelocityBlur: true,
               ),
               edges: const [
                 EdgeBlur.top(size: 60, sigma: 24),
@@ -434,38 +425,6 @@ void main() {
           ),
         );
         expect(find.byType(ScrollEdgeBlur), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'SoftEdgeUnionBackdrop merges multiple overlay regions cleanly',
-      (tester) async {
-        await tester.pumpWidget(
-          _wrapApp(
-            SoftEdgeUnionBackdrop(
-              sigma: 24,
-              tintColor: const Color(0x33000000),
-              regionsBuilder: (size) => [
-                RRect.fromRectAndRadius(
-                  Rect.fromLTWH(0, 0, size.width, 80),
-                  Radius.zero,
-                ),
-                RRect.fromRectAndRadius(
-                  Rect.fromLTWH(16, size.height - 150, size.width - 32, 52),
-                  const Radius.circular(16),
-                ),
-                RRect.fromRectAndRadius(
-                  Rect.fromLTWH(0, size.height - 80, size.width, 80),
-                  Radius.zero,
-                ),
-              ],
-              child: const Center(child: Text('3 Overlays, 1 Pass')),
-            ),
-          ),
-        );
-
-        expect(find.byType(SoftEdgeUnionBackdrop), findsOneWidget);
-        expect(find.text('3 Overlays, 1 Pass'), findsOneWidget);
       },
     );
   });

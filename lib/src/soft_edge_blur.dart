@@ -257,10 +257,9 @@ class SoftEdgeBlur extends StatefulWidget {
   /// frame (such as a `ListView`, `Map`, or `CameraPreview`).
   final bool cache;
 
-  /// Optional opt-in experimental GPU & optical features (such as the 1-pass
-  /// Nyquist Vogel blur engine, Liquid Glass refraction, per-pixel adaptive
-  /// contrast, and etched micro-frost). Leave `null` (default) for the stable
-  /// pipeline.
+  /// Optional opt-in experimental GPU performance options (such as the 1-pass
+  /// Nyquist pre-filtered Golden-Angle Vogel blur). Leave `null` (default) for
+  /// the stable pipeline.
   final SoftEdgeExperimentalOptions? experimental;
 
   static bool _hasUniqueEdgeTypes(List<EdgeBlur> edges) {
