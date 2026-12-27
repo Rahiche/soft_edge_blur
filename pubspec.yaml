@@ -27,3 +27,4 @@ flutter:
   shaders:
     - shaders/soft_edge_mask.frag
     - shaders/soft_edge_kawase.frag
+    - shaders/soft_edge_vogel.frag

@@ -7,6 +7,7 @@ import 'blur_mode.dart';
 import 'control_point.dart';
 import 'edge_blur.dart';
 import 'edge_type.dart';
+import 'experimental_options.dart';
 import 'shader_manager.dart';
 import 'skia_fallback.dart';
 
@@ -32,6 +33,7 @@ class SoftEdgeBlur extends StatefulWidget {
     this.backdropKey,
     this.isolate = false,
     this.cache = false,
+    this.experimental,
   }) : assert(
          _hasUniqueEdgeTypes(edges),
          'Duplicate edge types are not allowed in SoftEdgeBlur.edges.',
@@ -59,6 +61,7 @@ class SoftEdgeBlur extends StatefulWidget {
     this.backdropKey,
     this.isolate = false,
     this.cache = false,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.top(
            size: size,
@@ -99,6 +102,7 @@ class SoftEdgeBlur extends StatefulWidget {
     this.backdropKey,
     this.isolate = false,
     this.cache = false,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.bottom(
            size: size,
@@ -137,6 +141,7 @@ class SoftEdgeBlur extends StatefulWidget {
     this.backdropKey,
     this.isolate = false,
     this.cache = false,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          if (topSize > 0)
            EdgeBlur.top(
@@ -187,6 +192,7 @@ class SoftEdgeBlur extends StatefulWidget {
     this.backdropKey,
     this.isolate = false,
     this.cache = false,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          for (final type in EdgeType.values)
            EdgeBlur(
@@ -251,6 +257,12 @@ class SoftEdgeBlur extends StatefulWidget {
   /// frame (such as a `ListView`, `Map`, or `CameraPreview`).
   final bool cache;
 
+  /// Optional opt-in experimental GPU & optical features (such as the 1-pass
+  /// Nyquist Vogel blur engine, Liquid Glass refraction, per-pixel adaptive
+  /// contrast, and etched micro-frost). Leave `null` (default) for the stable
+  /// pipeline.
+  final SoftEdgeExperimentalOptions? experimental;
+
   static bool _hasUniqueEdgeTypes(List<EdgeBlur> edges) {
     if (edges.length <= 1) return true;
     final seen = <EdgeType>{};
@@ -312,6 +324,8 @@ class _SoftEdgeBlurState extends State<SoftEdgeBlur> {
           child: ImpellerSoftEdgeOverlay(
             program: manager.program!,
             kawaseProgram: manager.kawaseProgram,
+            vogelProgram: manager.vogelProgram,
+            experimental: widget.experimental,
             edges: widget.edges,
             mode: widget.mode,
             devicePixelRatio: dpr,

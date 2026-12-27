@@ -7,6 +7,7 @@ import 'blur_mode.dart';
 import 'control_point.dart';
 import 'edge_blur.dart';
 import 'edge_type.dart';
+import 'experimental_options.dart';
 import 'shader_manager.dart';
 import 'skia_fallback.dart';
 
@@ -34,6 +35,7 @@ class SoftEdgeBackdrop extends StatefulWidget {
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
+    this.experimental,
   }) : assert(
          _hasUniqueEdgeTypes(edges),
          'Duplicate edge types are not allowed in SoftEdgeBackdrop.edges.',
@@ -63,6 +65,7 @@ class SoftEdgeBackdrop extends StatefulWidget {
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.top(
            size: size ?? 0.0,
@@ -102,6 +105,7 @@ class SoftEdgeBackdrop extends StatefulWidget {
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.bottom(
            size: size ?? 0.0,
@@ -140,6 +144,7 @@ class SoftEdgeBackdrop extends StatefulWidget {
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.left(
            size: size ?? 0.0,
@@ -178,6 +183,7 @@ class SoftEdgeBackdrop extends StatefulWidget {
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
+    this.experimental,
   }) : edges = <EdgeBlur>[
          EdgeBlur.right(
            size: size ?? 0.0,
@@ -211,6 +217,10 @@ class SoftEdgeBackdrop extends StatefulWidget {
   /// Optional [BackdropKey] to share backdrop snapshots with an ancestor
   /// [BackdropGroup].
   final BackdropKey? backdropKey;
+
+  /// Optional opt-in experimental GPU & optical features (1-pass Nyquist Vogel
+  /// engine, Liquid Glass refraction, per-pixel adaptive contrast, micro-frost).
+  final SoftEdgeExperimentalOptions? experimental;
 
   static bool _hasUniqueEdgeTypes(List<EdgeBlur> edges) {
     if (edges.length <= 1) return true;
@@ -272,6 +282,8 @@ class _SoftEdgeBackdropState extends State<SoftEdgeBackdrop> {
         child: ImpellerSoftEdgeOverlay(
           program: manager.program!,
           kawaseProgram: manager.kawaseProgram,
+          vogelProgram: manager.vogelProgram,
+          experimental: widget.experimental,
           edges: widget.edges,
           mode: widget.mode,
           devicePixelRatio: dpr,

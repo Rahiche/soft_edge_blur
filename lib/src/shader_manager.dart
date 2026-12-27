@@ -14,9 +14,12 @@ class SoftEdgeShaderManager extends ChangeNotifier {
       'packages/soft_edge_blur/shaders/soft_edge_mask.frag';
   static const String _kawaseAssetPath =
       'packages/soft_edge_blur/shaders/soft_edge_kawase.frag';
+  static const String _vogelAssetPath =
+      'packages/soft_edge_blur/shaders/soft_edge_vogel.frag';
 
   ui.FragmentProgram? _maskProgram;
   ui.FragmentProgram? _kawaseProgram;
+  ui.FragmentProgram? _vogelProgram;
   Future<void>? _loadingFuture;
   bool _failed = false;
 
@@ -26,6 +29,10 @@ class SoftEdgeShaderManager extends ChangeNotifier {
   /// The compiled 9-tap Dual-Kawase micro-blur shader used by
   /// `BlurMode.hybrid`.
   ui.FragmentProgram? get kawaseProgram => _kawaseProgram;
+
+  /// The compiled experimental Nyquist pre-filtered Vogel + Liquid Glass
+  /// shader used when `SoftEdgeExperimentalOptions` is enabled.
+  ui.FragmentProgram? get vogelProgram => _vogelProgram;
 
   /// Whether shader loading failed (e.g., running in a test environment without
   /// compiled shader assets).
@@ -43,7 +50,9 @@ class SoftEdgeShaderManager extends ChangeNotifier {
     if (!ui.ImageFilter.isShaderFilterSupported || _failed) {
       return Future<void>.value();
     }
-    if (_maskProgram != null && _kawaseProgram != null) {
+    if (_maskProgram != null &&
+        _kawaseProgram != null &&
+        _vogelProgram != null) {
       return Future<void>.value();
     }
     _loadingFuture ??= _load();
@@ -55,9 +64,11 @@ class SoftEdgeShaderManager extends ChangeNotifier {
       final results = await Future.wait<ui.FragmentProgram>([
         ui.FragmentProgram.fromAsset(_maskAssetPath),
         ui.FragmentProgram.fromAsset(_kawaseAssetPath),
+        ui.FragmentProgram.fromAsset(_vogelAssetPath),
       ]);
       _maskProgram = results[0];
       _kawaseProgram = results[1];
+      _vogelProgram = results[2];
       notifyListeners();
     } catch (_) {
       _failed = true;

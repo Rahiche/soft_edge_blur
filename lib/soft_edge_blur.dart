@@ -12,6 +12,7 @@ export 'src/control_point.dart';
 export 'src/control_point_type.dart';
 export 'src/edge_blur.dart';
 export 'src/edge_type.dart';
+export 'src/experimental_options.dart';
 export 'src/scroll_edge_blur.dart';
 export 'src/soft_edge_backdrop.dart';
 export 'src/soft_edge_blur.dart';

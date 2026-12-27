@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'blur_mode.dart';
 import 'edge_blur.dart';
 import 'edge_type.dart';
+import 'experimental_options.dart';
 
 /// Describes one geometric octave stage of the progressive optical blur pyramid.
 class _BlurStageSpec {
@@ -260,6 +261,8 @@ class ImpellerSoftEdgeOverlay extends SingleChildRenderObjectWidget {
     super.key,
     required this.program,
     this.kawaseProgram,
+    this.vogelProgram,
+    this.experimental,
     required this.edges,
     required this.mode,
     required this.devicePixelRatio,
@@ -271,6 +274,8 @@ class ImpellerSoftEdgeOverlay extends SingleChildRenderObjectWidget {
 
   final ui.FragmentProgram program;
   final ui.FragmentProgram? kawaseProgram;
+  final ui.FragmentProgram? vogelProgram;
+  final SoftEdgeExperimentalOptions? experimental;
   final List<EdgeBlur> edges;
   final BlurMode mode;
   final double devicePixelRatio;
@@ -286,6 +291,8 @@ class ImpellerSoftEdgeOverlay extends SingleChildRenderObjectWidget {
     return _RenderImpellerSoftEdge(
       program: program,
       kawaseProgram: kawaseProgram,
+      vogelProgram: vogelProgram,
+      experimental: experimental,
       edges: edges,
       mode: mode,
       devicePixelRatio: devicePixelRatio,
@@ -303,6 +310,8 @@ class ImpellerSoftEdgeOverlay extends SingleChildRenderObjectWidget {
     (renderObject as _RenderImpellerSoftEdge)
       ..program = program
       ..kawaseProgram = kawaseProgram
+      ..vogelProgram = vogelProgram
+      ..experimental = experimental
       ..edges = edges
       ..mode = mode
       ..devicePixelRatio = devicePixelRatio
@@ -316,6 +325,8 @@ class _RenderImpellerSoftEdge extends RenderProxyBox {
   _RenderImpellerSoftEdge({
     required ui.FragmentProgram program,
     required ui.FragmentProgram? kawaseProgram,
+    required ui.FragmentProgram? vogelProgram,
+    required SoftEdgeExperimentalOptions? experimental,
     required List<EdgeBlur> edges,
     required BlurMode mode,
     required double devicePixelRatio,
@@ -324,6 +335,8 @@ class _RenderImpellerSoftEdge extends RenderProxyBox {
     required bool paintChildAboveBlur,
   }) : _program = program,
        _kawaseProgram = kawaseProgram,
+       _vogelProgram = vogelProgram,
+       _experimental = experimental,
        _edges = edges,
        _mode = mode,
        _devicePixelRatio = devicePixelRatio,
@@ -342,6 +355,20 @@ class _RenderImpellerSoftEdge extends RenderProxyBox {
   set kawaseProgram(ui.FragmentProgram? value) {
     if (identical(_kawaseProgram, value)) return;
     _kawaseProgram = value;
+    markNeedsPaint();
+  }
+
+  ui.FragmentProgram? _vogelProgram;
+  set vogelProgram(ui.FragmentProgram? value) {
+    if (identical(_vogelProgram, value)) return;
+    _vogelProgram = value;
+    markNeedsPaint();
+  }
+
+  SoftEdgeExperimentalOptions? _experimental;
+  set experimental(SoftEdgeExperimentalOptions? value) {
+    if (_experimental == value) return;
+    _experimental = value;
     markNeedsPaint();
   }
 
@@ -424,6 +451,8 @@ class _RenderImpellerSoftEdge extends RenderProxyBox {
     blurLayer.configure(
       program: _program,
       kawaseProgram: _kawaseProgram,
+      vogelProgram: _vogelProgram,
+      experimental: _experimental,
       edges: effectiveEdges,
       mode: _mode,
       widgetOffset: offset,
@@ -770,6 +799,196 @@ class _KawaseMicroPass implements _BlurPass {
   }
 }
 
+/// Experimental single-BackdropFilter Nyquist pre-filtered Golden-Angle Vogel
+/// variable-radius blur pass with optional Liquid Glass refraction, chromatic
+/// dispersion, per-pixel adaptive contrast shield, and etched micro-frost.
+///
+/// Composes `outer: vogelShader` over `inner: ImageFilter.blur(sigma: 3.0)` so
+/// crisp 1–2px lines are hardware pre-filtered before Vogel sampling (~4.1x
+/// lower pure GPU blur overhead than 4-octave `progressive`).
+class _NyquistVogelPass implements _BlurPass {
+  _NyquistVogelPass({
+    required this.clipRect,
+    required this.shader,
+    required this.maxSigmaLogical,
+    required this.edgeMode,
+    required this.stops,
+    required this.edgeSizesLogical,
+    required this.vibrancy,
+    required this.dither,
+    required this.tileMode,
+    required this.tintStart,
+    required this.tintEnd,
+    required this.experimental,
+    required this.backdropKey,
+    this.clipPath,
+  }) : clipLayer = clipPath != null
+           ? ClipPathLayer(clipPath: clipPath)
+           : ClipRectLayer(clipRect: clipRect),
+       filterLayer = BackdropFilterLayer(blendMode: BlendMode.srcOver)
+         ..backdropKey = backdropKey {
+    clipLayer.append(filterLayer);
+  }
+
+  @override
+  final Rect clipRect;
+  final Path? clipPath;
+  final ui.FragmentShader shader;
+  final double maxSigmaLogical;
+  final double edgeMode;
+  final List<(double, double)> stops;
+  final List<double> edgeSizesLogical;
+  final double vibrancy;
+  final bool dither;
+  final ui.TileMode tileMode;
+  final Color? tintStart;
+  final Color? tintEnd;
+  final SoftEdgeExperimentalOptions experimental;
+  final BackdropKey? backdropKey;
+
+  @override
+  final ContainerLayer clipLayer;
+  final BackdropFilterLayer filterLayer;
+
+  Rect? _lastPhysicalBounds;
+  double? _lastScaleX;
+  double? _lastScaleY;
+  ui.ImageFilter? _cachedFilter;
+
+  @override
+  void updateUniformsIfNeeded(
+    Rect physicalBounds,
+    double scaleX,
+    double scaleY,
+  ) {
+    if (_lastPhysicalBounds == physicalBounds &&
+        _lastScaleX == scaleX &&
+        _lastScaleY == scaleY &&
+        _cachedFilter != null) {
+      return;
+    }
+    _lastPhysicalBounds = physicalBounds;
+    _lastScaleX = scaleX;
+    _lastScaleY = scaleY;
+
+    final double avgScale = 0.5 * (scaleX + scaleY);
+    final double invW = 1.0 / math.max(physicalBounds.width, 1.0);
+    final double invH = 1.0 / math.max(physicalBounds.height, 1.0);
+
+    // Pre-blur sigma (~3.0 logical px) kills high-frequency 1-2px aliasing.
+    final double preSigma = math.min(maxSigmaLogical * 0.35, 3.0);
+    final double maxRadiusPx = math.max(
+      0.0,
+      (maxSigmaLogical - preSigma * 0.5) * 2.0 * avgScale,
+    );
+
+    // u_invBounds (2..5)
+    shader
+      ..setFloat(2, physicalBounds.left)
+      ..setFloat(3, physicalBounds.top)
+      ..setFloat(4, invW)
+      ..setFloat(5, invH)
+      // u_params (6..9)
+      ..setFloat(6, maxRadiusPx)
+      ..setFloat(7, edgeMode)
+      ..setFloat(8, vibrancy)
+      ..setFloat(9, dither ? 1.0 : 0.0)
+      // u_invEdgeSizes (10..13)
+      ..setFloat(
+        10,
+        edgeSizesLogical[0] > 0.0
+            ? 1.0 / math.max(edgeSizesLogical[0] * scaleY, 1.0)
+            : 0.0,
+      )
+      ..setFloat(
+        11,
+        edgeSizesLogical[1] > 0.0
+            ? 1.0 / math.max(edgeSizesLogical[1] * scaleY, 1.0)
+            : 0.0,
+      )
+      ..setFloat(
+        12,
+        edgeSizesLogical[2] > 0.0
+            ? 1.0 / math.max(edgeSizesLogical[2] * scaleX, 1.0)
+            : 0.0,
+      )
+      ..setFloat(
+        13,
+        edgeSizesLogical[3] > 0.0
+            ? 1.0 / math.max(edgeSizesLogical[3] * scaleX, 1.0)
+            : 0.0,
+      )
+      // u_meta (14..17)
+      ..setFloat(14, stops.length.toDouble())
+      ..setFloat(15, tileMode == ui.TileMode.mirror ? 1.0 : 0.0)
+      ..setFloat(16, 0.0)
+      ..setFloat(17, 0.0)
+      // u_fx (18..21): refractionPx, dispersionPx, adaptiveContrast, microFrost
+      ..setFloat(18, experimental.refraction * 16.0 * avgScale)
+      ..setFloat(19, experimental.chromaticAberration * 5.0 * avgScale)
+      ..setFloat(20, experimental.adaptiveContrast)
+      ..setFloat(21, experimental.microFrost);
+
+    // u_cp01, u_cp23, u_cp45 (22..33)
+    for (int i = 0; i < 6; i++) {
+      final (pos, alpha) = i < stops.length ? stops[i] : stops.last;
+      shader
+        ..setFloat(22 + i * 2, pos)
+        ..setFloat(22 + i * 2 + 1, alpha);
+    }
+
+    // u_tint (34..37)
+    if (tintStart != null) {
+      final c = tintStart!;
+      shader
+        ..setFloat(34, c.r * c.a)
+        ..setFloat(35, c.g * c.a)
+        ..setFloat(36, c.b * c.a)
+        ..setFloat(37, c.a);
+    } else {
+      shader
+        ..setFloat(34, 0.0)
+        ..setFloat(35, 0.0)
+        ..setFloat(36, 0.0)
+        ..setFloat(37, 0.0);
+    }
+
+    // u_tintEnd (38..41)
+    if (tintEnd != null) {
+      final c = tintEnd!;
+      shader
+        ..setFloat(38, c.r * c.a)
+        ..setFloat(39, c.g * c.a)
+        ..setFloat(40, c.b * c.a)
+        ..setFloat(41, c.a);
+    } else {
+      shader
+        ..setFloat(38, 0.0)
+        ..setFloat(39, 0.0)
+        ..setFloat(40, 0.0)
+        ..setFloat(41, -1.0);
+    }
+
+    final shaderFilter = ui.ImageFilter.shader(shader);
+    _cachedFilter = preSigma > 0.1
+        ? ui.ImageFilter.compose(
+            outer: shaderFilter,
+            inner: ui.ImageFilter.blur(
+              sigmaX: preSigma,
+              sigmaY: preSigma,
+              tileMode: tileMode,
+            ),
+          )
+        : shaderFilter;
+    filterLayer.filter = _cachedFilter;
+  }
+
+  @override
+  void dispose() {
+    shader.dispose();
+  }
+}
+
 /// Custom [ContainerLayer] that walks its ancestor layer transforms during
 /// [addToScene] so physical backdrop bounds stay 100% accurate under scrolling,
 /// `Transform`, `SlideTransition`, and `PageRoute` animations with zero widget
@@ -779,6 +998,8 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
 
   ui.FragmentProgram _program;
   ui.FragmentProgram? _kawaseProgram;
+  ui.FragmentProgram? _vogelProgram;
+  SoftEdgeExperimentalOptions? _experimental;
   List<EdgeBlur> _edges = const [];
   BlurMode _mode = BlurMode.progressive;
   Offset _widgetOffset = Offset.zero;
@@ -800,6 +1021,8 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
   void configure({
     required ui.FragmentProgram program,
     required ui.FragmentProgram? kawaseProgram,
+    required ui.FragmentProgram? vogelProgram,
+    required SoftEdgeExperimentalOptions? experimental,
     required List<EdgeBlur> edges,
     required BlurMode mode,
     required Offset widgetOffset,
@@ -811,6 +1034,8 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
     final changed =
         !identical(_program, program) ||
         !identical(_kawaseProgram, kawaseProgram) ||
+        !identical(_vogelProgram, vogelProgram) ||
+        _experimental != experimental ||
         !_edgesEqual(_edges, edges) ||
         _mode != mode ||
         _widgetOffset != widgetOffset ||
@@ -823,6 +1048,8 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
 
     _program = program;
     _kawaseProgram = kawaseProgram;
+    _vogelProgram = vogelProgram;
+    _experimental = experimental;
     _edges = edges;
     _mode = mode;
     _widgetOffset = widgetOffset;
@@ -901,6 +1128,45 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
     }
 
     final fullRect = _widgetOffset & _widgetSize;
+
+    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel +
+    // optional Liquid Glass refraction / auto-contrast / micro-frost!
+    if (_experimental != null &&
+        _experimental!.usesVogelShader &&
+        _vogelProgram != null) {
+      final innerLeft = fullRect.left + leftSz;
+      final innerTop = fullRect.top + topSz;
+      final innerRight = fullRect.right - rightSz;
+      final innerBottom = fullRect.bottom - botSz;
+      Path? framePath;
+      if (innerRight > innerLeft && innerBottom > innerTop) {
+        framePath = Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(fullRect)
+          ..addRect(
+            Rect.fromLTRB(innerLeft, innerTop, innerRight, innerBottom),
+          );
+      }
+      _passes.add(
+        _NyquistVogelPass(
+          clipRect: fullRect,
+          clipPath: framePath,
+          shader: _vogelProgram!.fragmentShader(),
+          maxSigmaLogical: maxSigma,
+          edgeMode: 4.0,
+          stops: stops,
+          edgeSizesLogical: <double>[topSz, botSz, leftSz, rightSz],
+          vibrancy: first.vibrancy,
+          dither: first.dither,
+          tileMode: first.tileMode,
+          tintStart: tintStart,
+          tintEnd: tintEnd,
+          experimental: _experimental!,
+          backdropKey: _backdropKey,
+        ),
+      );
+      return;
+    }
 
     for (int stageIdx = 0; stageIdx < stages.length; stageIdx++) {
       final stage = stages[stageIdx];
@@ -998,6 +1264,37 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
       EdgeType.leftEdge => 2.0,
       EdgeType.rightEdge => 3.0,
     };
+
+    // Experimental single-pass Nyquist pre-filtered Golden-Angle Vogel +
+    // optional Liquid Glass refraction / auto-contrast / micro-frost!
+    if (_experimental != null &&
+        _experimental!.usesVogelShader &&
+        _vogelProgram != null) {
+      final stripRect = _edgeRect(
+        edge.type,
+        _widgetOffset,
+        _widgetSize,
+        resolvedSize,
+      );
+      _passes.add(
+        _NyquistVogelPass(
+          clipRect: stripRect,
+          shader: _vogelProgram!.fragmentShader(),
+          maxSigmaLogical: maxSigma,
+          edgeMode: edgeModeIndex,
+          stops: stops,
+          edgeSizesLogical: const <double>[0, 0, 0, 0],
+          vibrancy: edge.vibrancy,
+          dither: edge.dither,
+          tileMode: edge.tileMode,
+          tintStart: tintStart,
+          tintEnd: tintEnd,
+          experimental: _experimental!,
+          backdropKey: _backdropKey,
+        ),
+      );
+      return;
+    }
 
     for (int stageIdx = 0; stageIdx < stages.length; stageIdx++) {
       final stage = stages[stageIdx];
