@@ -80,16 +80,8 @@ float evalStops(float t) {
 void main() {
   vec2 fc = FlutterFragCoord().xy;
   vec2 uv = fc / u_size;
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-  float py = u_size.y - fc.y;
-#else
-  float py = fc.y;
-#endif
-  float px = fc.x;
-
   vec2 bSize = max(u_bounds.zw - u_bounds.xy, vec2(1.0));
-  vec2 localPx = vec2(px, py) - u_bounds.xy;
+  vec2 localPx = fc - u_bounds.xy;
   vec2 localUv = clamp(localPx / bSize, 0.0, 1.0);
 
   float mask = 0.0;
