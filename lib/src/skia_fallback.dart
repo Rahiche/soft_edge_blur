@@ -377,32 +377,32 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
     final stops = edge.computeStops();
 
     final stages = switch (_mode) {
-      BlurMode.fast => const <(double, double, double?, bool)>[
-        (1.0, 1.0, null, true),
-      ],
+      BlurMode.fast => const <(double, double, double?)>[(1.0, 1.0, null)],
       BlurMode.progressive when maxSigma > 3.0 =>
-        const <(double, double, double?, bool)>[
-          (1.00, 0.08, 0.72, true),
-          (0.84, 0.22, 0.58, false),
-          (0.65, 0.50, 0.42, false),
-          (0.45, 1.00, 0.25, false),
+        const <(double, double, double?)>[
+          (1.00, 0.08, 0.72),
+          (0.84, 0.22, 0.58),
+          (0.65, 0.50, 0.42),
+          (0.45, 1.00, 0.25),
         ],
-      BlurMode.ultra when maxSigma >= 8.0 =>
-        const <(double, double, double?, bool)>[
-          (1.00, 0.06, 0.78, true),
-          (0.86, 0.16, 0.65, false),
-          (0.70, 0.34, 0.52, false),
-          (0.52, 0.62, 0.38, false),
-          (0.36, 1.00, 0.22, false),
-        ],
-      _ => const <(double, double, double?, bool)>[(1.0, 1.0, null, true)],
+      BlurMode.ultra when maxSigma >= 8.0 => const <(double, double, double?)>[
+        (1.00, 0.06, 0.78),
+        (0.86, 0.16, 0.65),
+        (0.70, 0.34, 0.52),
+        (0.52, 0.62, 0.38),
+        (0.36, 1.00, 0.22),
+      ],
+      _ => const <(double, double, double?)>[(1.0, 1.0, null)],
     };
 
-    for (final (sizeScale, sigmaScale, fadeStart, applyTint) in stages) {
+    for (final (sizeScale, sigmaScale, fadeStart) in stages) {
       final stageRect = _scaleEdgeRect(edge.type, edgeRect, sizeScale);
       if (stageRect.isEmpty) continue;
 
-      canvas.saveLayer(stageRect, Paint());
+      // Inflate saveLayer slightly so Skia/CanvasKit never clips or produces
+      // a 1px boundary seam; the dstIn mask erases everything past 0.96 to 0.
+      final layerRect = stageRect.inflate(2.0);
+      canvas.saveLayer(layerRect, Paint());
 
       final sx = edge.sigma * sigmaScale;
       final sy = edge.effectiveSigmaY * sigmaScale;
@@ -421,33 +421,24 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
       canvas.drawImage(croppedImage, Offset.zero, blurPaint);
       canvas.restore();
 
-      if (applyTint) {
-        if (edge.tintGradient != null) {
-          final tintPaint = Paint()
-            ..shader = edge.tintGradient!.createShader(stageRect)
-            ..blendMode = BlendMode.srcOver;
-          canvas.drawRect(stageRect, tintPaint);
-        } else if (edge.tintColor != null) {
-          final tintPaint = Paint()
-            ..color = edge.tintColor!
-            ..blendMode = BlendMode.srcOver;
-          canvas.drawRect(stageRect, tintPaint);
-        }
-      }
-
+      // 12 finely spaced quintic smootherstep stops reaching exact alpha=0 with
+      // zero 1st & 2nd derivative at t=0.96 — zero boundary seams or Mach bands.
       final stageStops = fadeStart == null
-          ? stops
-          : List<(double, double)>.generate(6, (i) {
-              final localT = i / 5.0;
+          ? _softenTailStops(stops)
+          : List<(double, double)>.generate(12, (i) {
+              final localT = i / 11.0;
               final double alpha;
               if (localT <= fadeStart) {
                 alpha = 1.0;
+              } else if (localT >= 0.96) {
+                alpha = 0.0;
               } else {
-                final u = ((localT - fadeStart) / (1.0 - fadeStart)).clamp(
+                final u = ((localT - fadeStart) / (0.96 - fadeStart)).clamp(
                   0.0,
                   1.0,
                 );
-                alpha = 1.0 - (u * u * (3.0 - 2.0 * u));
+                final s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+                alpha = 1.0 - s;
               }
               return (localT, alpha);
             });
@@ -455,10 +446,66 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
       final maskPaint = Paint()
         ..shader = gradient
         ..blendMode = BlendMode.dstIn;
-      canvas.drawRect(stageRect, maskPaint);
+      canvas.drawRect(layerRect.inflate(2.0), maskPaint);
 
       canvas.restore();
     }
+
+    // Paint optional tint once across the full edge with a smooth continuous
+    // falloff (never tied to an octave plateau) so there is zero tint shelf!
+    if (edge.tintGradient != null || edge.tintColor != null) {
+      final tintLayerRect = edgeRect.inflate(2.0);
+      canvas.saveLayer(tintLayerRect, Paint());
+      if (edge.tintGradient != null) {
+        canvas.drawRect(
+          tintLayerRect,
+          Paint()..shader = edge.tintGradient!.createShader(edgeRect),
+        );
+      } else {
+        canvas.drawRect(tintLayerRect, Paint()..color = edge.tintColor!);
+      }
+      final tintStops = _buildSmoothTintStops(stops);
+      final tintMask = _buildMaskGradient(edge.type, edgeRect, tintStops);
+      canvas.drawRect(
+        tintLayerRect.inflate(2.0),
+        Paint()
+          ..shader = tintMask
+          ..blendMode = BlendMode.dstIn,
+      );
+      canvas.restore();
+    }
+  }
+
+  /// Builds a smooth 12-stop quintic tint mask respecting user control points.
+  static List<(double, double)> _buildSmoothTintStops(
+    List<(double, double)> stops,
+  ) {
+    final bool isDefaultFade =
+        stops.length == 2 &&
+        stops.first.$1 <= 0.01 &&
+        stops.first.$2 >= 0.99 &&
+        stops.last.$1 >= 0.99 &&
+        stops.last.$2 <= 0.01;
+    if (!isDefaultFade) return _softenTailStops(stops);
+
+    return List<(double, double)>.generate(12, (i) {
+      final t = i / 11.0;
+      if (t >= 0.96) return (t, 0.0);
+      final u = (t / 0.96).clamp(0.0, 1.0);
+      final s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+      return (t, 1.0 - s);
+    });
+  }
+
+  /// Ensures single-stage user stops fade cleanly to 0.0 slightly before the
+  /// inner edge when the user's last stop is transparent, preventing 1px seams.
+  static List<(double, double)> _softenTailStops(List<(double, double)> stops) {
+    if (stops.length < 2 || stops.last.$2 > 0.01) return stops;
+    return <(double, double)>[
+      for (int i = 0; i < stops.length - 1; i++) stops[i],
+      (math.min(stops.last.$1, 0.97), 0.0),
+      (1.0, 0.0),
+    ];
   }
 
   static ui.Gradient _buildMaskGradient(
@@ -563,9 +610,9 @@ class SkiaSteppedBackdrop extends StatelessWidget {
     }
 
     final int bandCount = switch (mode) {
-      BlurMode.fast => 4,
-      BlurMode.progressive => 6,
-      BlurMode.ultra => 8,
+      BlurMode.fast => 6,
+      BlurMode.progressive => 10,
+      BlurMode.ultra => 14,
     };
 
     return LayoutBuilder(
@@ -591,14 +638,16 @@ class SkiaSteppedBackdrop extends StatelessWidget {
 
           for (int i = 0; i < bandCount; i++) {
             final t = (i + 0.5) / bandCount;
-            final strength = _sampleStops(stops, t);
+            final rawStrength = _sampleStops(stops, t);
+            // Perceptual quadratic ramp so the transition near the sharp edge
+            // starts ultra-gently without a visible step line on Skia/Web.
+            final strength = rawStrength * rawStrength;
             final sx = edge.sigma * strength;
             final sy = edge.effectiveSigmaY * strength;
-            if (sx <= 0.05 && sy <= 0.05 && edge.tintColor == null) continue;
+            if (sx <= 0.15 && sy <= 0.15 && edge.tintColor == null) continue;
 
             final startPx = i * bandExtent;
-            // Slight 0.5px overlap prevents hairline gaps between bands.
-            final extent = bandExtent + 0.5;
+            final extent = bandExtent + 1.0;
 
             Widget band = ClipRect(
               child: BackdropFilter(

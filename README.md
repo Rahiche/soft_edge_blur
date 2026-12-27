@@ -152,4 +152,4 @@ ClipRRect(
 <img width="522" alt="Wallpapers" src="https://i.imgur.com/M0zS3hG.png">
 
 ### Try it live
-https://soft_edge_blur.codemagic.app/
+https://rahiche.github.io/soft_edge_blur/

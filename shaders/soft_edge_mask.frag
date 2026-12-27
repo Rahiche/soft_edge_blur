@@ -133,12 +133,16 @@ void main() {
     col.rgb = rgb * col.a;
   }
 
-  // Optional tint color or 2-stop tint gradient (premultiplied SrcOver).
+  // Optional tint color or 2-stop tint gradient with smooth quintic edge
+  // falloff (never plateauing with an octave band) so there is zero tint shelf.
   vec4 tint = u_tintEnd.a >= 0.0 ? mix(u_tint, u_tintEnd, gradT) : u_tint;
   if (tint.a > 0.001) {
+    float u = clamp(gradT / 0.97, 0.0, 1.0);
+    float smoothFalloff = 1.0 - (u * u * u * (u * (u * 6.0 - 15.0) + 10.0));
+    vec4 tMod = tint * smoothFalloff;
     col = vec4(
-      tint.rgb + col.rgb * (1.0 - tint.a),
-      tint.a + col.a * (1.0 - tint.a)
+      tMod.rgb + col.rgb * (1.0 - tMod.a),
+      tMod.a + col.a * (1.0 - tMod.a)
     );
   }
 

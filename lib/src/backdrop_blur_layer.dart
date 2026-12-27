@@ -148,13 +148,16 @@ List<(double, double)> _octaveStops(
     final globalT = (localT * stage.sizeScale).clamp(0.0, 1.0);
     final userEnvelope = sampleBase(globalT);
 
-    // Cubic smoothstep rolloff from 1.0 (at localT <= start) to 0.0 (at 1.0).
+    // Quintic smootherstep rolloff from 1.0 (at localT <= start) to 0.0 (at 0.97)
+    // so both first and second derivatives vanish at the edge boundary.
     final double octaveAlpha;
     if (localT <= start) {
       octaveAlpha = 1.0;
+    } else if (localT >= 0.97) {
+      octaveAlpha = 0.0;
     } else {
-      final u = ((localT - start) / (1.0 - start)).clamp(0.0, 1.0);
-      octaveAlpha = 1.0 - (u * u * (3.0 - 2.0 * u));
+      final u = ((localT - start) / (0.97 - start)).clamp(0.0, 1.0);
+      octaveAlpha = 1.0 - (u * u * u * (u * (u * 6.0 - 15.0) + 10.0));
     }
     // Preserve custom non-monotonic control points (e.g. transparent->visible)
     // while giving standard monotonic fades pure optical octave progression.
