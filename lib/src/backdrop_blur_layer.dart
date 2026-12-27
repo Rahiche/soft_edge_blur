@@ -540,7 +540,6 @@ class _SoftEdgeBackdropGroupLayer extends ContainerLayer {
     _safeAreaPadding = safeAreaPadding;
     _backdropKey = backdropKey;
     _passesDirty = true;
-    markNeedsAddToScene();
   }
 
   void _rebuildPasses() {
