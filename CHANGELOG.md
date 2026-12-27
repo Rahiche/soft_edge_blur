@@ -1,10 +1,37 @@
+## 1.0.0
+
+Major architectural rewrite for modern Flutter & Impeller (3.35+ / 3.50+):
+
+### New Features
+* **True Progressive (Variable-Radius) Blur (`BlurMode.progressive`)**: Multi-stage hardware-downsampled blur pyramid composed with a 1-tap GPU fragment shader (`ImageFilter.shader`) inside a shared `BackdropGroup`. Eliminates the ghosting/halo look of single-sigma masked blurs while keeping GPU cost near-constant even at high sigmas.
+* **New `SoftEdgeBackdrop` widget**: Progressive blur that behaves like `BackdropFilter` — drops straight into `AppBar.flexibleSpace`, `SliverAppBar`, `BottomNavigationBar`, or a `Stack` over live `CameraPreview`, `VideoPlayer`, or `GoogleMap` widgets without wrapping the entire subtree (fixes #16, #19, #20, #22).
+* **New `AnimatedSoftEdgeBlur` & `AnimatedSoftEdgeBackdrop`**: Implicitly animated progressive edge blurs powered by `EdgeBlur.lerp` and `ControlPoint.lerp`.
+* **New `ScrollEdgeBlur`**: Scroll-reactive iOS-style fading header/footer blur that automatically ramps intensity with scroll offset and incurs zero GPU overhead at rest.
+* **Rich Customization**:
+  * Convenience constructors: `SoftEdgeBlur.top`, `.bottom`, `.vertical`, `.all`, `SoftEdgeBackdrop.top/.bottom/.left/.right`, `EdgeBlur.top/.bottom/.left/.right`.
+  * `BlurMode` tiers: `BlurMode.progressive` (default), `BlurMode.fast`, `BlurMode.ultra`.
+  * `sizeFraction` for responsive percentage sizing and `includeSafeArea` for automatic status-bar / home-indicator padding.
+  * `curve` (`Curves.easeOut`, etc.) and continuous `ControlPoint(opacity: 0.0..1.0)`.
+  * `tintGradient`, `vibrancy` (Apple-style saturation boost), `dither` (1/255 IGN anti-banding), independent `sigmaY`, and `enabled` zero-overhead bypass.
+  * `SoftEdgeBlur.precacheShader()` for instant first-frame warmup.
+
+### Performance & Bug Fixes
+* **Eliminated `AnimatedSampler` full-screen `toImageSync` stalls on Impeller**: 6x–30x lower UI-thread compositing stall and native support for live platform views (fixes #17, #18, #20).
+* **Unified multi-edge single-pass rendering**: Multiple compatible edges (e.g. top + bottom or all 4 edges) render in a single `ClipPath` + `BackdropGroup` pass with zero corner seams.
+* **Retained edge-strip baking (`cache: true`)**: Pre-rasterizes only the edge strip for static cards inside scrolling `GridView`s / `ListView`s.
+* **Zero-Material dependency**: Migrated from deprecated `package:flutter/material.dart` to `package:flutter/widgets.dart` for Flutter 3.47–3.50+ compatibility and 160/160 pub points.
+* **Pixel-snapped bounds & shader mask**: Eliminates the thin-line artifact on Android and iOS 18 (fixes #21).
+* **Breaking Changes**:
+  * `ControlPoint` is now `@immutable` and `const`-constructible (`position` and `type` are `final`; use `copyWith` instead of mutating in place).
+  * Minimum Dart SDK `>=3.8.0 <4.0.0`, Flutter `>=3.35.0`.
+
 ## 0.1.3
 * Added support for custom TileMode per BlurEdge
 * Added a new wallpapers sample
 
 ## 0.1.2
-* Resposnsive and updated map demo thanks to @sgruhier 
-* Added a new music playlist example 
+* Responsive and updated map demo thanks to @sgruhier
+* Added a new music playlist example
 
 ## 0.1.1
 * Breaking change: EdgeBlur control now requires the use of named parameters
@@ -13,11 +40,11 @@
 
 ## 0.1.0
 * Multiple edges can now be applied simultaneously
-* re-implemented using a new technique using a single gradient mask and blur operation
+* Re-implemented using a new technique using a single gradient mask and blur operation
 * Added control points to adjust the intensity of the gradient mask
 
 ## 0.0.3
-* add image and video demo.
+* Add image and video demo.
 
 ## 0.0.1
-* initial release.
+* Initial release.

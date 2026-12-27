@@ -75,8 +75,9 @@ class _MusicPlayerHomeState extends State<MusicPlayerHome> {
           type: EdgeType.bottomEdge,
           size: 200,
           sigma: 30,
-          tintColor: Theme.of(context).scaffoldBackgroundColor.withOpacity(0.8),
-          controlPoints: [
+          tintColor:
+              Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.8),
+          controlPoints: const [
             ControlPoint(
               position: 0.4,
               type: ControlPointType.visible,

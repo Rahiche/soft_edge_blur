@@ -1,29 +1,117 @@
-name: Flutter Tests
+name: CI
 
 on:
   push:
     branches:
       - main
+      - feat/**
   pull_request:
     branches:
       - main
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  analyze_and_test:
+    name: Analyze & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
-      - name: Set up Flutter
+      - name: Set up Flutter (latest stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.24.3
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run Widget Tests
+      - name: Analyze package & example
+        run: flutter analyze
+
+      - name: Run unit & widget tests
         run: flutter test test/soft_edge_blur_test.dart
+
+  web_and_pub_score:
+    name: Web Build & Pub Score (pana)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (latest stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build example for Web (JS + WASM)
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build web --wasm
+
+      - name: Dry-run pub publish
+        run: dart pub publish --dry-run
+
+      - name: Run pana static score check
+        run: |
+          dart pub global activate pana
+          dart pub global run pana --no-warning --exit-code-threshold 0 .
+
+  android_shader_verify:
+    name: Android Impeller Shader & APK Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Flutter (latest stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Android APK with compiled shaders
+        working-directory: example
+        run: |
+          flutter create --platforms=android .
+          flutter pub get
+          flutter build apk --release
+
+  ios_shader_verify:
+    name: iOS Metal Shader & Simulator Build
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (latest stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build iOS Simulator app with compiled Metal shaders
+        working-directory: example
+        run: |
+          flutter create --platforms=ios .
+          flutter pub get
+          flutter build ios --simulator --no-codesign

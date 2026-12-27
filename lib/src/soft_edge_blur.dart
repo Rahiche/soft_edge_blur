@@ -1,169 +1,334 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
-import 'animated_sampler.dart';
-import 'control_point_type.dart';
+import 'backdrop_blur_layer.dart';
+import 'blur_mode.dart';
+import 'control_point.dart';
 import 'edge_blur.dart';
 import 'edge_type.dart';
+import 'shader_manager.dart';
+import 'skia_fallback.dart';
 
-/// A widget that applies a soft blur effect to the edges of its child.
-class SoftEdgeBlur extends StatelessWidget {
-  /// Creates a [SoftEdgeBlur] widget.
-  ///
-  /// The [edges] parameter defines which edges to apply the blur to and their settings.
+/// A high-performance Flutter widget that applies a soft progressive blur
+/// effect to one or more edges of its [child].
+///
+/// On Impeller-backed platforms (iOS, Android, macOS, Windows, Linux), this
+/// widget uses hardware-downsampled native blurs composed with a 1-tap GPU
+/// fragment shader inside a shared [BackdropGroup] — eliminating full-screen
+/// offscreen snapshots and supporting live children like `CameraPreview`,
+/// `VideoPlayer`, and 120Hz `ListView`s.
+///
+/// On Skia and Web backends, it automatically falls back to an edge-cropped
+/// compositing path that only rasterizes the blurred edge strips.
+class SoftEdgeBlur extends StatefulWidget {
+  /// Creates a [SoftEdgeBlur] widget applying [edges] over [child].
   SoftEdgeBlur({
     super.key,
     required this.child,
     required this.edges,
-  }) {
-    assert(
-      edges.map((e) => e.type).toSet().length == edges.length,
-      'Duplicate edge types are not allowed',
-    );
+    this.enabled = true,
+    this.mode = BlurMode.progressive,
+    this.backdropKey,
+    this.isolate = false,
+    this.cache = false,
+  }) : assert(
+         _hasUniqueEdgeTypes(edges),
+         'Duplicate edge types are not allowed in SoftEdgeBlur.edges.',
+       );
+
+  /// Creates a [SoftEdgeBlur] with a single top edge blur.
+  SoftEdgeBlur.top({
+    super.key,
+    required this.child,
+    double size = 100.0,
+    double? sizeFraction,
+    bool includeSafeArea = false,
+    double sigma = 24.0,
+    double? sigmaY,
+    List<ControlPoint> controlPoints = kDefaultEdgeControlPoints,
+    Curve? curve,
+    Color? tintColor,
+    LinearGradient? tintGradient,
+    ui.TileMode tileMode = ui.TileMode.clamp,
+    double vibrancy = 0.0,
+    bool dither = true,
+    this.enabled = true,
+    this.mode = BlurMode.progressive,
+    this.backdropKey,
+    this.isolate = false,
+    this.cache = false,
+  }) : edges = <EdgeBlur>[
+         EdgeBlur.top(
+           size: size,
+           sizeFraction: sizeFraction,
+           includeSafeArea: includeSafeArea,
+           sigma: sigma,
+           sigmaY: sigmaY,
+           controlPoints: controlPoints,
+           curve: curve,
+           tintColor: tintColor,
+           tintGradient: tintGradient,
+           tileMode: tileMode,
+           vibrancy: vibrancy,
+           dither: dither,
+         ),
+       ];
+
+  /// Creates a [SoftEdgeBlur] with a single bottom edge blur.
+  SoftEdgeBlur.bottom({
+    super.key,
+    required this.child,
+    double size = 100.0,
+    double? sizeFraction,
+    bool includeSafeArea = false,
+    double sigma = 24.0,
+    double? sigmaY,
+    List<ControlPoint> controlPoints = kDefaultEdgeControlPoints,
+    Curve? curve,
+    Color? tintColor,
+    LinearGradient? tintGradient,
+    ui.TileMode tileMode = ui.TileMode.clamp,
+    double vibrancy = 0.0,
+    bool dither = true,
+    this.enabled = true,
+    this.mode = BlurMode.progressive,
+    this.backdropKey,
+    this.isolate = false,
+    this.cache = false,
+  }) : edges = <EdgeBlur>[
+         EdgeBlur.bottom(
+           size: size,
+           sizeFraction: sizeFraction,
+           includeSafeArea: includeSafeArea,
+           sigma: sigma,
+           sigmaY: sigmaY,
+           controlPoints: controlPoints,
+           curve: curve,
+           tintColor: tintColor,
+           tintGradient: tintGradient,
+           tileMode: tileMode,
+           vibrancy: vibrancy,
+           dither: dither,
+         ),
+       ];
+
+  /// Creates a [SoftEdgeBlur] with both top and bottom edge blurs.
+  SoftEdgeBlur.vertical({
+    super.key,
+    required this.child,
+    double topSize = 100.0,
+    double bottomSize = 100.0,
+    bool includeSafeArea = false,
+    double sigma = 24.0,
+    List<ControlPoint> controlPoints = kDefaultEdgeControlPoints,
+    Curve? curve,
+    Color? tintColor,
+    ui.TileMode tileMode = ui.TileMode.clamp,
+    double vibrancy = 0.0,
+    bool dither = true,
+    this.enabled = true,
+    this.mode = BlurMode.progressive,
+    this.backdropKey,
+    this.isolate = false,
+    this.cache = false,
+  }) : edges = <EdgeBlur>[
+         if (topSize > 0)
+           EdgeBlur.top(
+             size: topSize,
+             includeSafeArea: includeSafeArea,
+             sigma: sigma,
+             controlPoints: controlPoints,
+             curve: curve,
+             tintColor: tintColor,
+             tileMode: tileMode,
+             vibrancy: vibrancy,
+             dither: dither,
+           ),
+         if (bottomSize > 0)
+           EdgeBlur.bottom(
+             size: bottomSize,
+             includeSafeArea: includeSafeArea,
+             sigma: sigma,
+             controlPoints: controlPoints,
+             curve: curve,
+             tintColor: tintColor,
+             tileMode: tileMode,
+             vibrancy: vibrancy,
+             dither: dither,
+           ),
+       ];
+
+  /// Creates a [SoftEdgeBlur] applying the same blur configuration to all four
+  /// edges simultaneously with seamless corner blending.
+  SoftEdgeBlur.all({
+    super.key,
+    required this.child,
+    double size = 80.0,
+    double? sizeFraction,
+    bool includeSafeArea = false,
+    double sigma = 20.0,
+    List<ControlPoint> controlPoints = kDefaultEdgeControlPoints,
+    Curve? curve,
+    Color? tintColor,
+    ui.TileMode tileMode = ui.TileMode.clamp,
+    double vibrancy = 0.0,
+    bool dither = true,
+    this.enabled = true,
+    this.mode = BlurMode.progressive,
+    this.backdropKey,
+    this.isolate = false,
+    this.cache = false,
+  }) : edges = <EdgeBlur>[
+         for (final type in EdgeType.values)
+           EdgeBlur(
+             type: type,
+             size: size,
+             sizeFraction: sizeFraction,
+             includeSafeArea: includeSafeArea,
+             sigma: sigma,
+             controlPoints: controlPoints,
+             curve: curve,
+             tintColor: tintColor,
+             tileMode: tileMode,
+             vibrancy: vibrancy,
+             dither: dither,
+           ),
+       ];
+
+  /// Preloads the internal GPU fragment shader so the very first frame renders
+  /// immediately without async warmup delay.
+  ///
+  /// Calling this in `main()` after `WidgetsFlutterBinding.ensureInitialized()`
+  /// is optional but recommended for instant first-frame rendering.
+  static Future<void> precacheShader() async {
+    await SoftEdgeShaderManager.instance.precache();
   }
 
-  /// The child widget to which the blur effect will be applied.
+  /// The child widget to which the edge blur effect is applied.
   final Widget child;
 
-  /// A list of [EdgeBlur] defining the edges to blur and their configurations.
+  /// The list of [EdgeBlur] configurations defining which edges to blur.
   final List<EdgeBlur> edges;
+
+  /// Whether the blur effect is active.
+  ///
+  /// When `false` (or when no edge is effective), [child] is returned directly
+  /// with zero compositing or GPU overhead.
+  final bool enabled;
+
+  /// Controls optical quality vs. GPU pass count.
+  ///
+  /// Defaults to [BlurMode.progressive].
+  final BlurMode mode;
+
+  /// Optional [BackdropKey] to share backdrop snapshots with an ancestor
+  /// [BackdropGroup]. When `null`, [SoftEdgeBlur] automatically creates an
+  /// internal [BackdropGroup] to batch its own edge stages.
+  final BackdropKey? backdropKey;
+
+  /// When `true`, forces strict child-only isolation so transparent pixels in
+  /// [child] never pick up content rendered behind [SoftEdgeBlur].
+  ///
+  /// Defaults to `false` for maximum GPU performance and native support for
+  /// real-time platform views like `CameraPreview` and `VideoPlayer`.
+  final bool isolate;
+
+  /// When `true`, caches the blurred edge strip inside a retained layer so
+  /// static children (such as photo cards scrolling inside a `GridView` or
+  /// `ListView`) incur zero per-frame blur work while scrolling.
+  ///
+  /// Leave `false` (default) when [child] itself animates or scrolls every
+  /// frame (such as a `ListView`, `Map`, or `CameraPreview`).
+  final bool cache;
+
+  static bool _hasUniqueEdgeTypes(List<EdgeBlur> edges) {
+    if (edges.length <= 1) return true;
+    final seen = <EdgeType>{};
+    for (final e in edges) {
+      if (!seen.add(e.type)) return false;
+    }
+    return true;
+  }
+
+  @override
+  State<SoftEdgeBlur> createState() => _SoftEdgeBlurState();
+}
+
+class _SoftEdgeBlurState extends State<SoftEdgeBlur> {
+  final BackdropKey _ownBackdropKey = BackdropKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final manager = SoftEdgeShaderManager.instance;
+    if (ui.ImageFilter.isShaderFilterSupported &&
+        !manager.isReady &&
+        !manager.hasFailed) {
+      manager.addListener(_onShaderReady);
+      manager.precache();
+    }
+  }
+
+  void _onShaderReady() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    SoftEdgeShaderManager.instance.removeListener(_onShaderReady);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: AnimatedSampler(
-        (ui.Image image, Size size, Canvas canvas) {
-          _drawCanvas(image, size, canvas, context);
-        },
-        child: child,
-      ),
-    );
-  }
+    if (!widget.enabled || !widget.edges.any((e) => e.isEffective)) {
+      return widget.child;
+    }
 
-  void _drawCanvas(
-    ui.Image image,
-    Size size,
-    Canvas canvas,
-    BuildContext context,
-  ) {
-    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    canvas.scale(1 / devicePixelRatio);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final safePadding = widget.edges.any((e) => e.includeSafeArea)
+        ? MediaQuery.paddingOf(context)
+        : EdgeInsets.zero;
 
-    // Draw the original image without blur
-    canvas.drawImage(image, Offset.zero, Paint());
+    final manager = SoftEdgeShaderManager.instance;
+    if (!widget.isolate && !widget.cache && manager.isReady) {
+      final resolvedKey =
+          widget.backdropKey ??
+          BackdropGroup.of(context)?.backdropKey ??
+          _ownBackdropKey;
 
-    for (final edge in edges) {
-      final rect = _getEdgeRect(edge, size, devicePixelRatio);
-      final isVertical =
-          edge.type == EdgeType.topEdge || edge.type == EdgeType.bottomEdge;
+      Widget content = RepaintBoundary(
+        child: ClipRect(
+          child: ImpellerSoftEdgeOverlay(
+            program: manager.program!,
+            edges: widget.edges,
+            mode: widget.mode,
+            devicePixelRatio: dpr,
+            safeAreaPadding: safePadding,
+            backdropKey: resolvedKey,
+            paintChildAboveBlur: false,
+            child: widget.child,
+          ),
+        ),
+      );
 
-      // Create gradient shader
-      final gradient = _createGradient(edge, rect, isVertical);
-
-      // Prepare the gradient paint with blend mode
-      final gradientPaint = Paint()
-        ..shader = gradient
-        ..blendMode = BlendMode.dstIn;
-
-      // Save the current canvas state
-      canvas.saveLayer(rect, Paint());
-
-      // Draw the blurred image within the rect
-      final blurredPaint = Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: edge.sigma,
-          sigmaY: edge.sigma,
-          tileMode: edge.tileMode,
-        );
-
-      canvas.drawImage(image, Offset.zero, blurredPaint);
-
-      // If tintColor is provided, draw the tint over the blurred content
-      if (edge.tintColor != null) {
-        final tintPaint = Paint()
-          ..color = edge.tintColor!
-          ..blendMode = BlendMode.srcOver;
-
-        canvas.drawRect(rect, tintPaint);
+      if (widget.backdropKey == null && BackdropGroup.of(context) == null) {
+        content = BackdropGroup(backdropKey: _ownBackdropKey, child: content);
       }
 
-      // Apply gradient mask to the blurred image
-      canvas.drawRect(rect, gradientPaint);
-
-      // Restore canvas state
-      canvas.restore();
+      return content;
     }
-  }
 
-  ui.Gradient _createGradient(EdgeBlur edge, Rect rect, bool isVertical) {
-    // Extract positions and colors from control points
-    final positions = edge.controlPoints.map((cp) => cp.position).toList();
-    final colors = edge.controlPoints.map((cp) {
-      return cp.type == ControlPointType.visible
-          ? Colors.black
-          : Colors.transparent;
-    }).toList();
-
-    // Pair positions with colors and sort them
-    final sortedPairs = List.generate(positions.length, (index) => index)
-      ..sort((a, b) => positions[a].compareTo(positions[b]));
-
-    final sortedPositions = [for (var i in sortedPairs) positions[i]];
-    final sortedColors = [for (var i in sortedPairs) colors[i]];
-
-    // Create linear gradient based on orientation
-    if ((edge.type == EdgeType.rightEdge) ||
-        (edge.type == EdgeType.bottomEdge)) {
-      // Reverse from/to when we are in the right/bottom edge
-      return ui.Gradient.linear(
-        isVertical ? rect.bottomCenter : rect.centerRight,
-        isVertical ? rect.topCenter : rect.centerLeft,
-        sortedColors,
-        sortedPositions,
-      );
-    } else {
-      return ui.Gradient.linear(
-        isVertical ? rect.topCenter : rect.centerLeft,
-        isVertical ? rect.bottomCenter : rect.centerRight,
-        sortedColors,
-        sortedPositions,
-      );
-    }
-  }
-
-  Rect _getEdgeRect(EdgeBlur edge, Size size, double devicePixelRatio) {
-    final width = size.width * devicePixelRatio;
-    final height = size.height * devicePixelRatio;
-    switch (edge.type) {
-      case EdgeType.topEdge:
-        return Rect.fromLTRB(
-          0,
-          0,
-          width,
-          edge.size * devicePixelRatio,
-        );
-      case EdgeType.bottomEdge:
-        return Rect.fromLTRB(
-          0,
-          height - edge.size * devicePixelRatio,
-          width,
-          height,
-        );
-      case EdgeType.leftEdge:
-        return Rect.fromLTRB(
-          0,
-          0,
-          edge.size * devicePixelRatio,
-          height,
-        );
-      case EdgeType.rightEdge:
-        return Rect.fromLTRB(
-          width - edge.size * devicePixelRatio,
-          0,
-          width,
-          height,
-        );
-    }
+    return ClipRect(
+      child: SkiaEdgeCroppedBlur(
+        edges: widget.edges,
+        mode: widget.mode,
+        devicePixelRatio: dpr,
+        safeAreaPadding: safePadding,
+        bakeEdgeImages: widget.cache,
+        child: widget.child,
+      ),
+    );
   }
 }

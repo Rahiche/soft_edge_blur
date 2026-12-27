@@ -12,7 +12,7 @@ class Wallpapers extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           SoftEdgeBlur(
-            edges: [
+            edges: const [
               EdgeBlur(
                 type: EdgeType.topEdge,
                 size: 180,
@@ -137,8 +137,7 @@ class ArtItem extends StatelessWidget {
   final String title;
   final String imageUrl;
 
-  const ArtItem({Key? key, required this.title, required this.imageUrl})
-      : super(key: key);
+  const ArtItem({super.key, required this.title, required this.imageUrl});
 
   @override
   Widget build(BuildContext context) {

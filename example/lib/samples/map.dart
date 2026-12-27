@@ -25,8 +25,8 @@ class _HomePageState extends State<HomePage> {
   double _blurSigma = 20.0;
 
   List<ControlPoint> _controlPoints = [
-    ControlPoint(position: 0.0, type: ControlPointType.visible),
-    ControlPoint(position: 1.0, type: ControlPointType.transparent),
+    const ControlPoint(position: 0.0, type: ControlPointType.visible),
+    const ControlPoint(position: 1.0, type: ControlPointType.transparent),
   ];
 
   @override
@@ -275,7 +275,7 @@ class _ControlsSheetState extends State<ControlsSheet> {
                     onPressed: () {
                       setState(() {
                         _localControlPoints.add(
-                          ControlPoint(
+                          const ControlPoint(
                               position: 0.5, type: ControlPointType.visible),
                         );
                         widget.onControlPointsChanged(_localControlPoints);
@@ -309,7 +309,7 @@ class _ControlsSheetState extends State<ControlsSheet> {
                 label: cp.position.toStringAsFixed(2),
                 onChanged: (double value) {
                   setState(() {
-                    cp.position = value;
+                    _localControlPoints[index] = cp.copyWith(position: value);
                     widget.onControlPointsChanged(_localControlPoints);
                   });
                 },
@@ -321,9 +321,11 @@ class _ControlsSheetState extends State<ControlsSheet> {
                   : Icons.visibility_off),
               onPressed: () {
                 setState(() {
-                  cp.type = cp.type == ControlPointType.visible
-                      ? ControlPointType.transparent
-                      : ControlPointType.visible;
+                  _localControlPoints[index] = cp.copyWith(
+                    type: cp.type == ControlPointType.visible
+                        ? ControlPointType.transparent
+                        : ControlPointType.visible,
+                  );
                   widget.onControlPointsChanged(_localControlPoints);
                 });
               },
