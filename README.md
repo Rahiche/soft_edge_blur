@@ -1,32 +1,51 @@
 ![banner](https://github.com/user-attachments/assets/b69f6970-4ce7-4d93-a8e7-fa7b4a06416e)
 
-# SoftEdgeBlur
+# soft_edge_blur
 
 [![pub package](https://img.shields.io/pub/v/soft_edge_blur.svg)](https://pub.dev/packages/soft_edge_blur)
+[![pub points](https://img.shields.io/pub/points/soft_edge_blur)](https://pub.dev/packages/soft_edge_blur/score)
+[![Live Showcase](https://img.shields.io/badge/Live%20Showcase-GitHub%20Pages-09090B?logo=github)](https://rahiche.github.io/soft_edge_blur/)
+[![Flutter Tests](https://github.com/Rahiche/soft_edge_blur/actions/workflows/flutter_tests.yml/badge.svg)](https://github.com/Rahiche/soft_edge_blur/actions/workflows/flutter_tests.yml)
 
-High-performance, customizable **progressive edge blur** and **backdrop blur** widgets for Flutter — powered by Impeller GPU shaders (`ImageFilter.shader`), `BackdropGroup`, and an edge-cropped fallback for Skia & Web/WASM.
+**Apple-grade progressive edge blur and backdrop blur for Flutter** — powered by Impeller GPU shaders (`ImageFilter.shader`), shared `BackdropGroup` compositing, and an edge-cropped fallback for Skia & Web/WASM.
 
-<img width="547" alt="Map blurred" src="https://i.imgur.com/7DcixDz.png">
+> **[Explore the Live Interactive Showcase →](https://rahiche.github.io/soft_edge_blur/)**  
+> 7 real-life app demos (Music, Turn-by-Turn Maps, Editorial Stays, Messaging, Photos split comparison, Pro Camera HUD, and Live Studio Playground) with instant **Blur On / Off** toggles.
 
-## What's New in 1.0.0
+---
 
-- **True Progressive Blur (`BlurMode.progressive`)**: 4-octave Apple-grade optical blur pyramid + 1-tap GLSL mask shader for velvety iOS/Figma-style edge transitions with zero ghosting, zero banding, and zero corner seams.
-- **Hybrid Dual-Kawase GPU Engine (`BlurMode.hybrid`)**: Eliminates the expensive full-resolution Octave 0 C++ Gaussian blur pass by fusing a Nyquist-safe 9-tap isotropic Dual-Kawase micro-blur shader with quintic masking, tint, vibrancy, and dithering in one GPU draw call, backed by just 2 heavily-downsampled macro octaves (**~40%–50% faster pure GPU blur** with zero comb echoes and zero grain).
-- **Tuned 3-Octave Path (`BlurMode.balanced`), Adaptive Octave Pruning, & `resolutionScale`**: Automatically skips invisible sub-pixel octaves at low/medium sigmas, and lets you tune offscreen texture resolution (`0.25..1.0`) for 4x lower VRAM on 3x Retina displays and `cache: true` card grids.
-- **`SoftEdgeBackdrop`**: Works like `BackdropFilter` — drop directly into `AppBar.flexibleSpace`, `SliverAppBar`, `BottomNavigationBar`, or a `Stack` over `CameraPreview`, `VideoPlayer`, or `GoogleMap`.
-- **`ScrollEdgeBlur` & `AnimatedSoftEdgeBlur`**: Scroll-reactive fading headers/footers and implicit blur animations out of the box.
-- **No Material dependency**: Built strictly on `package:flutter/widgets.dart` (Flutter 3.47–3.50+ ready, WASM-ready, 160/160 pub points).
-- **100% `const` & immutable models**: `ControlPoint` and `EdgeBlur` support `const`, `==`, `copyWith`, and `lerp`.
-- **Static card caching (`cache: true`)**: Pre-bakes only the edge strip for zero-jank scrolling card grids.
+## Why `soft_edge_blur` 1.0?
+
+- **True Optical Progressive Blur (`BlurMode.progressive`)**: 4-octave geometric hardware-downsampled blur pyramid + 1-tap GLSL mask shader with quintic smootherstep rolloff, `TileMode.mirror`, vibrancy boost, and 1/255 IGN anti-banding — eliminating the sharp/blurred text ghosting halo of single-sigma blurs.
+- **5 Nyquist-Safe GPU Paths**: Choose between `progressive` (4-octave Apple bokeh with automatic low-sigma octave pruning), `hybrid` (9-tap Dual-Kawase micro-blur + 2 macro octaves, ~40–50% faster pure blur), `balanced` (3-octave), `fast` (1-stage), and `ultra` (5-octave).
+- **`SoftEdgeBackdrop`**: Drop directly into `AppBar.flexibleSpace`, `SliverAppBar`, `BottomNavigationBar`, or a `Stack` over live `CameraPreview`, `VideoPlayer`, or `GoogleMap` without wrapping the subtree.
+- **`ScrollEdgeBlur` & `AnimatedSoftEdgeBlur`**: Scroll-reactive fading headers/footers (zero GPU cost at rest) and implicit animations via `EdgeBlur.lerp` / `ControlPoint.lerp`.
+- **Up to 11x Faster on Real Devices**: Eliminates `AnimatedSampler` full-screen `toImageSync` stalls, unifies multi-edge frames into 1 `ClipPath` pass, and supports retained edge-strip baking (`cache: true`) + `resolutionScale`.
+- **Zero Material Dependency**: Built strictly on `package:flutter/widgets.dart` — Flutter 3.35–3.50+ ready, Web/WASM ready, **160/160 pub points**.
+
+---
+
+## Benchmarks (`v0.1.3` → `v1.0.0`)
+
+Measured apples-to-apples against `v0.1.3` in AOT `--profile` mode:
+
+| Device / Scenario | `v0.1.3` Legacy | `v1.0.0` | Improvement |
+| :--- | :--- | :--- | :--- |
+| **iPhone 16 Pro (3x Metal) — 12 Scrolling Cards (`cache: true`)** | Raster `9.10ms` (p95 `13.22ms`) | **`0.78ms`** (p95 **`1.12ms`**) | **11.7x faster GPU raster** |
+| **iPhone 16 Pro — 2-Edge Scrolling List** | Stall `0.42ms` | Stall **`0.04ms`** | **10.5x less UI stall** |
+| **Pixel 10a (Impeller GLES) — 60fps Parent Rebuilds** | Total `42.82ms`, Stall `12.44ms` | Total **`19.13ms`**, Stall **`0.95ms`** | **13.1x less stall**, **2.24x faster** |
+| **Pixel 10a — 4 Simultaneous Edges (Unified Pass)** | Stall `7.75ms`, p95 `54.98ms` | Stall **`0.61ms`**, p95 **`22.75ms`** | **12.7x less stall**, **2.4x faster p95** |
+| **macOS (Impeller Metal) — 60fps Parent Rebuilds** | p95 `23.82ms`, Jank `34/120` | p95 **`4.12ms`**, Jank **`1/118`** | **5.8x faster p95**, **34x fewer jank frames** |
+
+---
 
 ## Quick Start
 
-```yaml
-dependencies:
-  soft_edge_blur: ^1.0.0
+```bash
+flutter pub add soft_edge_blur
 ```
 
-Optionally preload the shader once at startup for zero first-frame warmup:
+Optionally preload the shaders once at startup for instant first-frame rendering:
 
 ```dart
 Future<void> main() async {
@@ -36,14 +55,14 @@ Future<void> main() async {
 }
 ```
 
-### 1. Blur Edges of a Child (`SoftEdgeBlur`)
+### 1. Progressive Edge Blur on Feeds & Lists (`SoftEdgeBlur`)
 
 ```dart
 import 'package:soft_edge_blur/soft_edge_blur.dart';
 
 SoftEdgeBlur.vertical(
   topSize: 120,
-  bottomSize: 100,
+  bottomSize: 110,
   sigma: 28,
   includeSafeArea: true,
   vibrancy: 0.2,
@@ -51,11 +70,11 @@ SoftEdgeBlur.vertical(
 )
 ```
 
-Or configure each edge individually:
+Or configure edges individually with `sizeFraction`, `curve`, `tintColor`, or `tintGradient`:
 
 ```dart
 SoftEdgeBlur(
-  mode: BlurMode.progressive, // .progressive (default), .hybrid, .balanced, .fast, .ultra
+  mode: BlurMode.progressive, // .progressive, .hybrid, .balanced, .fast, .ultra
   edges: const [
     EdgeBlur.top(
       size: 120,
@@ -65,10 +84,10 @@ SoftEdgeBlur(
       vibrancy: 0.25,
     ),
     EdgeBlur.bottom(
-      sizeFraction: 0.2,
+      sizeFraction: 0.22,
       sigma: 24,
       controlPoints: [
-        ControlPoint.visible(0.35),
+        ControlPoint.visible(0.32),
         ControlPoint.transparent(1.0),
       ],
     ),
@@ -77,7 +96,7 @@ SoftEdgeBlur(
 )
 ```
 
-### 2. Frosted Progressive `AppBar` or Overlay (`SoftEdgeBackdrop`)
+### 2. Borderless Frosted `AppBar`, Dock, or Camera HUD (`SoftEdgeBackdrop`)
 
 ```dart
 Scaffold(
@@ -89,14 +108,14 @@ Scaffold(
     flexibleSpace: SoftEdgeBackdrop.top(
       sigma: 26,
       vibrancy: 0.25,
-      tintColor: Colors.black.withValues(alpha: 0.2),
+      tintColor: Colors.black.withValues(alpha: 0.22),
     ),
   ),
   body: ListView.builder(...),
 )
 ```
 
-### 3. Scroll-Reactive Edge Blur (`ScrollEdgeBlur`)
+### 3. Scroll-Reactive Fading Edges (`ScrollEdgeBlur`)
 
 ```dart
 ScrollEdgeBlur(
@@ -108,48 +127,54 @@ ScrollEdgeBlur(
 )
 ```
 
-### 4. Photo Cards in a Scrolling `GridView` (`cache: true`)
+### 4. Implicit Animations (`AnimatedSoftEdgeBlur`)
+
+```dart
+AnimatedSoftEdgeBlur(
+  duration: const Duration(milliseconds: 400),
+  curve: Curves.easeOutCubic,
+  edges: [
+    EdgeBlur.bottom(
+      sizeFraction: 0.5,
+      sigma: isExpanded ? 30 : 12,
+      tintColor: activeTint,
+    ),
+  ],
+  child: YourHeroCard(),
+)
+```
+
+### 5. Zero-Jank Photo Card Grids (`cache: true` + `resolutionScale`)
 
 ```dart
 ClipRRect(
   borderRadius: BorderRadius.circular(16),
   child: SoftEdgeBlur.bottom(
     sizeFraction: 0.45,
-    sigma: 22,
+    sigma: 24,
     cache: true,
+    resolutionScale: 0.5, // ~4x lower edge-strip VRAM on 3x Retina
     mode: BlurMode.fast,
     child: YourPhotoCard(),
   ),
 )
 ```
 
-## Choosing a `BlurMode` & GPU Path
+---
 
-`soft_edge_blur` gives you 5 distinct, Nyquist-safe GPU rendering paths so you can pick the exact balance of Apple optical fidelity and GPU budget for every surface:
+## Choosing a `BlurMode`
 
 | Mode | GPU Architecture | Pure Blur Overhead* | Best For |
 | :--- | :--- | :--- | :--- |
-| `BlurMode.hybrid` | **9-tap Dual-Kawase micro-shader** (0 full-res C++ blurs) + 2 downsampled native macro octaves | **~1.6x–2x faster** (`+0.42ms`) | 120Hz `ListView`s, live `CameraPreview`/`VideoPlayer`, mid/low-end mobile GPUs wanting zero-grain progressive blur |
-| `BlurMode.balanced` | 3-octave native hardware-downsampled optical pyramid (`0.11x`, `0.34x`, `1.0x`) | **~1.4x–1.9x faster** (`+0.48ms`) | Everyday headers & cards with pure Gaussian bokeh and fewer passes than 4-octave |
-| `BlurMode.progressive` *(default)* | 4-octave Apple-grade optical pyramid (`0.08x`..`1.0x`) with automatic low-sigma octave pruning | Baseline (`+0.69ms`) | Flagship iOS/Apple-grade variable blur with pristine optical bokeh |
-| `BlurMode.fast` | 1-stage single-sigma hardware blur + 1-tap shader mask | Lowest (`0.00ms` with `cache: true`) | Scrolling photo card grids (`cache: true`), subtle fades, Web/Skia |
+| `BlurMode.hybrid` | **9-tap Dual-Kawase micro-shader** (0 full-res C++ blurs) + 2 downsampled macro octaves | **~1.6x–2x faster** (`+0.42ms`) | 120Hz `ListView`s, live `CameraPreview`/`VideoPlayer`, mid/low-end mobile GPUs |
+| `BlurMode.balanced` | 3-octave native hardware-downsampled optical pyramid (`0.11x`, `0.34x`, `1.0x`) | **~1.4x–1.9x faster** (`+0.48ms`) | Everyday headers & cards with pure Gaussian bokeh |
+| `BlurMode.progressive` *(default)* | 4-octave Apple-grade optical pyramid with automatic low-sigma octave pruning | Baseline (`+0.69ms`) | Flagship iOS/Apple-grade variable blur |
+| `BlurMode.fast` | 1-stage single-sigma hardware blur + 1-tap shader mask | Lowest (`0.00ms` with `cache: true`) | Scrolling photo card grids (`cache: true`), subtle fades |
 | `BlurMode.ultra` | 5-octave optical pyramid (`0.06x`..`1.0x`) | Highest fidelity | Tall (`180px+`) hero headers & showcase surfaces |
 
 *\*Measured on macOS Impeller Metal (`--profile`, `sigma: 30`, `size: 180`), isolating pure GPU blur cost above an unblurred `0.52ms` baseline.*
 
-### Tuning Offscreen Resolution (`resolutionScale`)
-
-For additional GPU memory and capture bandwidth savings on 3x Retina displays when using `cache: true` or the Skia/Web fallback, set `resolutionScale` (`0.25..1.0`) on `EdgeBlur` (or any convenience constructor):
-
-```dart
-SoftEdgeBlur.bottom(
-  sizeFraction: 0.45,
-  sigma: 24,
-  cache: true,
-  resolutionScale: 0.5, // ~4x lower edge-strip VRAM and capture time on 3x Retina
-  child: YourPhotoCard(),
-)
-```
+---
 
 ## Experimental GPU Performance Flag (Opt-In)
 
@@ -174,27 +199,17 @@ ScrollEdgeBlur(
 )
 ```
 
+---
+
 ## Migrating from `0.1.x` to `1.0.0`
 
 - `ControlPoint` is now `@immutable` and `const`-constructible (`position` and `type` are `final`). Replace in-place mutations (`cp.position = 0.5`) with `cp.copyWith(position: 0.5)`.
-- `EdgeBlur.controlPoints` is now optional (defaults to `0.0 visible -> 1.0 transparent`).
+- `EdgeBlur.controlPoints` is now optional (defaults to `0.0 visible → 1.0 transparent`).
 - Minimum SDK is now Dart `>=3.8.0 <4.0.0` and Flutter `>=3.35.0`.
 
-## Demos
+---
 
-### Map - with control points
-| ![](https://i.imgur.com/ZHTocas.png) | ![](https://i.imgur.com/ejYRoGu.png) |
-|--------------------------------------|--------------------------------------|
-| ![](https://i.imgur.com/2B4RJo2.png) | ![](https://i.imgur.com/lrVGtHU.png) |
+## Live Demos
 
-### Airbnb Card with tint color
-<img width="522" alt="Airbnb Card" src="https://github.com/user-attachments/assets/91155a1d-7552-4e22-922c-402192d46149">
-
-### Music playlist with tint color
-<img width="522" alt="Music playlist" src="https://i.imgur.com/QjmfnIL.jpeg">
-
-### Wallpapers grid with TileMode
-<img width="522" alt="Wallpapers" src="https://i.imgur.com/M0zS3hG.png">
-
-### Try it live
-https://rahiche.github.io/soft_edge_blur/
+Try all 7 real-world examples live in your browser:  
+**[https://rahiche.github.io/soft_edge_blur/](https://rahiche.github.io/soft_edge_blur/)**
