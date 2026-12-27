@@ -38,6 +38,7 @@ class EdgeBlur {
     this.tileMode = ui.TileMode.mirror,
     this.vibrancy = 0.0,
     this.dither = true,
+    this.resolutionScale,
   }) : assert(size >= 0.0, 'size must be non-negative'),
        assert(
          sizeFraction == null || (sizeFraction >= 0.0 && sizeFraction <= 1.0),
@@ -48,6 +49,11 @@ class EdgeBlur {
        assert(
          vibrancy >= -1.0 && vibrancy <= 1.0,
          'vibrancy must be between -1.0 and 1.0',
+       ),
+       assert(
+         resolutionScale == null ||
+             (resolutionScale >= 0.25 && resolutionScale <= 1.0),
+         'resolutionScale must be between 0.25 and 1.0',
        );
 
   /// Convenience constructor for [EdgeType.topEdge].
@@ -64,6 +70,7 @@ class EdgeBlur {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
   }) : this(
          type: EdgeType.topEdge,
          size: size,
@@ -78,6 +85,7 @@ class EdgeBlur {
          tileMode: tileMode,
          vibrancy: vibrancy,
          dither: dither,
+         resolutionScale: resolutionScale,
        );
 
   /// Convenience constructor for [EdgeType.bottomEdge].
@@ -94,6 +102,7 @@ class EdgeBlur {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
   }) : this(
          type: EdgeType.bottomEdge,
          size: size,
@@ -108,6 +117,7 @@ class EdgeBlur {
          tileMode: tileMode,
          vibrancy: vibrancy,
          dither: dither,
+         resolutionScale: resolutionScale,
        );
 
   /// Convenience constructor for [EdgeType.leftEdge].
@@ -124,6 +134,7 @@ class EdgeBlur {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
   }) : this(
          type: EdgeType.leftEdge,
          size: size,
@@ -138,6 +149,7 @@ class EdgeBlur {
          tileMode: tileMode,
          vibrancy: vibrancy,
          dither: dither,
+         resolutionScale: resolutionScale,
        );
 
   /// Convenience constructor for [EdgeType.rightEdge].
@@ -154,6 +166,7 @@ class EdgeBlur {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
   }) : this(
          type: EdgeType.rightEdge,
          size: size,
@@ -168,6 +181,7 @@ class EdgeBlur {
          tileMode: tileMode,
          vibrancy: vibrancy,
          dither: dither,
+         resolutionScale: resolutionScale,
        );
 
   /// The edge on which the blur will be applied.
@@ -223,6 +237,15 @@ class EdgeBlur {
   /// Whether to apply subtle 1/255 interleaved-gradient-noise dithering on
   /// Impeller to prevent 8-bit banding on dark gradients. Defaults to `true`.
   final bool dither;
+
+  /// Optional internal GPU resolution scale (`0.25` to `1.0`) for trading
+  /// offscreen texture VRAM and pixel fill-rate against fine detail.
+  ///
+  /// On Skia/Web fallback and `cache: true` baked card grids, setting `0.5`
+  /// cuts edge-strip offscreen texture VRAM and capture cost by ~4x on 3x
+  /// Retina displays with virtually identical blurred output. Leave `null` for
+  /// full native device pixel ratio.
+  final double? resolutionScale;
 
   /// Whether this edge has any visible effect (blur or tint).
   bool get isEffective =>
@@ -314,6 +337,7 @@ class EdgeBlur {
     ui.TileMode? tileMode,
     double? vibrancy,
     bool? dither,
+    double? resolutionScale,
   }) {
     return EdgeBlur(
       type: type ?? this.type,
@@ -329,6 +353,7 @@ class EdgeBlur {
       tileMode: tileMode ?? this.tileMode,
       vibrancy: vibrancy ?? this.vibrancy,
       dither: dither ?? this.dither,
+      resolutionScale: resolutionScale ?? this.resolutionScale,
     );
   }
 
@@ -364,6 +389,15 @@ class EdgeBlur {
       tileMode: t < 0.5 ? a.tileMode : b.tileMode,
       vibrancy: ui.lerpDouble(a.vibrancy, b.vibrancy, t)!.clamp(-1.0, 1.0),
       dither: t < 0.5 ? a.dither : b.dither,
+      resolutionScale: a.resolutionScale != null || b.resolutionScale != null
+          ? ui
+                .lerpDouble(
+                  a.resolutionScale ?? 1.0,
+                  b.resolutionScale ?? 1.0,
+                  t,
+                )!
+                .clamp(0.25, 1.0)
+          : null,
     );
   }
 
@@ -383,7 +417,8 @@ class EdgeBlur {
         other.tintGradient == tintGradient &&
         other.tileMode == tileMode &&
         other.vibrancy == vibrancy &&
-        other.dither == dither;
+        other.dither == dither &&
+        other.resolutionScale == resolutionScale;
   }
 
   @override
@@ -401,5 +436,6 @@ class EdgeBlur {
     tileMode,
     vibrancy,
     dither,
+    resolutionScale,
   );
 }

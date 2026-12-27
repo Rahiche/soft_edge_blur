@@ -100,6 +100,31 @@ void main() {
       expect(curvedStops.first.$2, closeTo(1.0, 1e-6));
       expect(curvedStops.last.$2, closeTo(0.0, 1e-6));
     });
+
+    test('supports resolutionScale equality, copyWith, lerp, and bounds', () {
+      const a = EdgeBlur.top(size: 100, sigma: 24, resolutionScale: 0.5);
+      const b = EdgeBlur.top(size: 100, sigma: 24, resolutionScale: 0.5);
+      const c = EdgeBlur.top(size: 100, sigma: 24, resolutionScale: 1.0);
+
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+      expect(a, isNot(equals(c)));
+
+      final copied = a.copyWith(resolutionScale: 0.75);
+      expect(copied.resolutionScale, 0.75);
+
+      final lerped = EdgeBlur.lerp(a, c, 0.5);
+      expect(lerped.resolutionScale, closeTo(0.75, 1e-6));
+
+      expect(
+        () => EdgeBlur.top(size: 100, sigma: 20, resolutionScale: 0.1),
+        throwsAssertionError,
+      );
+      expect(
+        () => EdgeBlur.top(size: 100, sigma: 20, resolutionScale: 1.5),
+        throwsAssertionError,
+      );
+    });
   });
 
   group('SoftEdgeBlur widget', () {
@@ -141,9 +166,24 @@ void main() {
           mode: BlurMode.ultra,
           child: const SizedBox(width: 200, height: 200),
         ),
+        SoftEdgeBlur.top(
+          size: 40,
+          sigma: 24,
+          mode: BlurMode.hybrid,
+          resolutionScale: 0.5,
+          child: const SizedBox(width: 200, height: 200),
+        ),
+        SoftEdgeBlur.bottom(
+          size: 40,
+          sigma: 20,
+          mode: BlurMode.balanced,
+          resolutionScale: 0.5,
+          child: const SizedBox(width: 200, height: 200),
+        ),
         SoftEdgeBlur.all(
           size: 30,
           sigma: 12,
+          mode: BlurMode.hybrid,
           child: const SizedBox(width: 200, height: 200),
         ),
       ]) {
@@ -223,6 +263,8 @@ void main() {
                 height: 80,
                 child: SoftEdgeBackdrop.bottom(
                   sigma: 20,
+                  mode: BlurMode.hybrid,
+                  resolutionScale: 0.5,
                   child: const Center(child: Text('Bottom Bar')),
                 ),
               ),

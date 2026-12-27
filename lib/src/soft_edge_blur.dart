@@ -53,6 +53,7 @@ class SoftEdgeBlur extends StatefulWidget {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
@@ -72,6 +73,7 @@ class SoftEdgeBlur extends StatefulWidget {
            tileMode: tileMode,
            vibrancy: vibrancy,
            dither: dither,
+           resolutionScale: resolutionScale,
          ),
        ];
 
@@ -91,6 +93,7 @@ class SoftEdgeBlur extends StatefulWidget {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
@@ -110,6 +113,7 @@ class SoftEdgeBlur extends StatefulWidget {
            tileMode: tileMode,
            vibrancy: vibrancy,
            dither: dither,
+           resolutionScale: resolutionScale,
          ),
        ];
 
@@ -127,6 +131,7 @@ class SoftEdgeBlur extends StatefulWidget {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
@@ -144,6 +149,7 @@ class SoftEdgeBlur extends StatefulWidget {
              tileMode: tileMode,
              vibrancy: vibrancy,
              dither: dither,
+             resolutionScale: resolutionScale,
            ),
          if (bottomSize > 0)
            EdgeBlur.bottom(
@@ -156,6 +162,7 @@ class SoftEdgeBlur extends StatefulWidget {
              tileMode: tileMode,
              vibrancy: vibrancy,
              dither: dither,
+             resolutionScale: resolutionScale,
            ),
        ];
 
@@ -174,6 +181,7 @@ class SoftEdgeBlur extends StatefulWidget {
     ui.TileMode tileMode = ui.TileMode.mirror,
     double vibrancy = 0.0,
     bool dither = true,
+    double? resolutionScale,
     this.enabled = true,
     this.mode = BlurMode.progressive,
     this.backdropKey,
@@ -193,6 +201,7 @@ class SoftEdgeBlur extends StatefulWidget {
              tileMode: tileMode,
              vibrancy: vibrancy,
              dither: dither,
+             resolutionScale: resolutionScale,
            ),
        ];
 
@@ -302,6 +311,7 @@ class _SoftEdgeBlurState extends State<SoftEdgeBlur> {
         child: ClipRect(
           child: ImpellerSoftEdgeOverlay(
             program: manager.program!,
+            kawaseProgram: manager.kawaseProgram,
             edges: widget.edges,
             mode: widget.mode,
             devicePixelRatio: dpr,

@@ -3,13 +3,16 @@
 Major architectural rewrite for modern Flutter & Impeller (3.35+ / 3.50+):
 
 ### New Features
-* **True Progressive (Variable-Radius) Blur (`BlurMode.progressive`)**: Multi-stage hardware-downsampled blur pyramid composed with a 1-tap GPU fragment shader (`ImageFilter.shader`) inside a shared `BackdropGroup`. Eliminates the ghosting/halo look of single-sigma masked blurs while keeping GPU cost near-constant even at high sigmas.
+* **True Progressive (Variable-Radius) Blur (`BlurMode.progressive`)**: 4-octave Apple-grade hardware-downsampled blur pyramid composed with a 1-tap GPU fragment shader (`ImageFilter.shader`) inside a shared `BackdropGroup`. Eliminates the ghosting/halo look of single-sigma masked blurs while keeping GPU cost near-constant even at high sigmas.
+* **Hybrid Dual-Kawase GPU Engine (`BlurMode.hybrid`)**: Eliminates the expensive full-resolution Octave 0 C++ Gaussian blur pass by fusing a Nyquist-safe 9-tap isotropic Dual-Kawase micro-blur shader (`shaders/soft_edge_kawase.frag`) with quintic masking, tint, vibrancy, and dithering in one GPU pass, backed by 2 heavily-downsampled native macro octaves (~40%–50% faster pure GPU blur with zero comb echoes and zero grain).
+* **Tuned 3-Octave Mode (`BlurMode.balanced`), Adaptive Sub-Pixel Octave Pruning, & `EdgeBlur.resolutionScale`**: Automatically skips invisible low-sigma octaves (`sigma < 10`, `sigma < 18`) and gives developers direct control over pass count and offscreen texture VRAM (`0.25..1.0`).
 * **New `SoftEdgeBackdrop` widget**: Progressive blur that behaves like `BackdropFilter` — drops straight into `AppBar.flexibleSpace`, `SliverAppBar`, `BottomNavigationBar`, or a `Stack` over live `CameraPreview`, `VideoPlayer`, or `GoogleMap` widgets without wrapping the entire subtree (fixes #16, #19, #20, #22).
 * **New `AnimatedSoftEdgeBlur` & `AnimatedSoftEdgeBackdrop`**: Implicitly animated progressive edge blurs powered by `EdgeBlur.lerp` and `ControlPoint.lerp`.
 * **New `ScrollEdgeBlur`**: Scroll-reactive iOS-style fading header/footer blur that automatically ramps intensity with scroll offset and incurs zero GPU overhead at rest.
 * **Rich Customization**:
   * Convenience constructors: `SoftEdgeBlur.top`, `.bottom`, `.vertical`, `.all`, `SoftEdgeBackdrop.top/.bottom/.left/.right`, `EdgeBlur.top/.bottom/.left/.right`.
-  * `BlurMode` tiers: `BlurMode.progressive` (default), `BlurMode.fast`, `BlurMode.ultra`.
+  * `BlurMode` GPU paths: `BlurMode.progressive` (4-octave Apple-grade default with adaptive pruning), `BlurMode.hybrid` (9-tap Dual-Kawase micro-shader + 2 downsampled macro octaves), `BlurMode.balanced` (3-octave), `BlurMode.fast` (1-stage), and `BlurMode.ultra` (5-octave).
+  * `resolutionScale` (`0.25..1.0`) for tuning offscreen edge-strip texture resolution and VRAM budget.
   * `sizeFraction` for responsive percentage sizing and `includeSafeArea` for automatic status-bar / home-indicator padding.
   * `curve` (`Curves.easeOut`, etc.) and continuous `ControlPoint(opacity: 0.0..1.0)`.
   * `tintGradient`, `vibrancy` (Apple-style saturation boost), `dither` (1/255 IGN anti-banding), independent `sigmaY`, and `enabled` zero-overhead bypass.

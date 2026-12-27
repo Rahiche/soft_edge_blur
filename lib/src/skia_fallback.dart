@@ -207,13 +207,13 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
 
   /// Rasterizes ONLY the cropped logical [captureRect] into a small [ui.Image]
   /// rather than snapshotting the entire child widget.
-  ui.Image? _captureCroppedRegion(Rect captureRect, double dpr) {
-    final int pxW = (captureRect.width * dpr).ceil();
-    final int pxH = (captureRect.height * dpr).ceil();
+  ui.Image? _captureCroppedRegion(Rect captureRect, double captureDpr) {
+    final int pxW = (captureRect.width * captureDpr).ceil();
+    final int pxH = (captureRect.height * captureDpr).ceil();
     if (pxW <= 0 || pxH <= 0) return null;
 
     final sceneBuilder = ui.SceneBuilder();
-    final transform = Matrix4.diagonal3Values(dpr, dpr, 1.0)
+    final transform = Matrix4.diagonal3Values(captureDpr, captureDpr, 1.0)
       ..multiply(
         Matrix4.translationValues(-captureRect.left, -captureRect.top, 0.0),
       );
@@ -261,9 +261,13 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
     // pipeline flushes per frame. For single edges or baked cards, crop tightly
     // to only the edge strip (+ blur margin).
     final effectiveEdges = _edges.where((e) => e.isEffective).toList();
+    final double sharedScale = effectiveEdges.isEmpty
+        ? 1.0
+        : effectiveEdges.map((e) => e.resolutionScale ?? 1.0).reduce(math.max);
+    final double sharedCaptureDpr = dpr * sharedScale;
     final bool useSharedCapture = !_bakeEdgeImages && effectiveEdges.length > 1;
     final ui.Image? sharedCapture = useSharedCapture
-        ? _captureCroppedRegion(fullBounds, dpr)
+        ? _captureCroppedRegion(fullBounds, sharedCaptureDpr)
         : null;
 
     try {
@@ -273,6 +277,10 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
           _safePaddingFor(edge.type),
         );
         if (resolvedSize <= 0.5) continue;
+
+        final double edgeCaptureDpr = sharedCapture != null
+            ? sharedCaptureDpr
+            : dpr * (edge.resolutionScale ?? 1.0);
 
         final edgeRect = _edgeRect(edge.type, _size, resolvedSize);
         // Snap edge rect to integer physical pixels to prevent thin-line seams.
@@ -297,7 +305,7 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
           final maxSigma = math.max(edge.sigma, edge.effectiveSigmaY);
           final pad = (maxSigma * 2.5).ceilToDouble();
           captureRect = snappedEdge.inflate(pad).intersect(fullBounds);
-          sourceImage = _captureCroppedRegion(captureRect, dpr);
+          sourceImage = _captureCroppedRegion(captureRect, edgeCaptureDpr);
           ownsSource = true;
         }
 
@@ -308,12 +316,12 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
             // Pre-rasterize ONLY the tiny edge strip into a GPU ui.Image so
             // scrolling frames execute a single texture blit (0 saveLayers,
             // 0 blurs, 0 shaders per frame!).
-            final int pxW = (snappedEdge.width * dpr).ceil();
-            final int pxH = (snappedEdge.height * dpr).ceil();
+            final int pxW = (snappedEdge.width * edgeCaptureDpr).ceil();
+            final int pxH = (snappedEdge.height * edgeCaptureDpr).ceil();
             if (pxW > 0 && pxH > 0) {
               final edgeRec = ui.PictureRecorder();
               final edgeCanvas = Canvas(edgeRec);
-              edgeCanvas.scale(dpr, dpr);
+              edgeCanvas.scale(edgeCaptureDpr, edgeCaptureDpr);
               edgeCanvas.translate(-snappedEdge.left, -snappedEdge.top);
               _paintEdgeStages(
                 canvas: edgeCanvas,
@@ -321,7 +329,7 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
                 captureRect: captureRect,
                 edgeRect: snappedEdge,
                 edge: edge,
-                dpr: dpr,
+                dpr: edgeCaptureDpr,
               );
               final edgePic = edgeRec.endRecording();
               try {
@@ -344,7 +352,7 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
               captureRect: captureRect,
               edgeRect: snappedEdge,
               edge: edge,
-              dpr: dpr,
+              dpr: edgeCaptureDpr,
             );
           }
         } finally {
@@ -378,6 +386,12 @@ class _SkiaEdgeCroppedLayer extends OffsetLayer {
 
     final stages = switch (_mode) {
       BlurMode.fast => const <(double, double, double?)>[(1.0, 1.0, null)],
+      BlurMode.balanced ||
+      BlurMode.hybrid when maxSigma > 3.0 => const <(double, double, double?)>[
+        (1.00, 0.11, 0.66),
+        (0.76, 0.36, 0.46),
+        (0.50, 1.00, 0.25),
+      ],
       BlurMode.progressive when maxSigma > 3.0 =>
         const <(double, double, double?)>[
           (1.00, 0.08, 0.72),
@@ -611,6 +625,7 @@ class SkiaSteppedBackdrop extends StatelessWidget {
 
     final int bandCount = switch (mode) {
       BlurMode.fast => 6,
+      BlurMode.balanced || BlurMode.hybrid => 8,
       BlurMode.progressive => 10,
       BlurMode.ultra => 14,
     };
