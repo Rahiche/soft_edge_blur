@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:soft_edge_blur/soft_edge_blur.dart';
 
-import 'stage_artwork.dart';
+import 'real_app_demos.dart';
 
 class _ChapterSpec {
   const _ChapterSpec({
@@ -31,61 +31,72 @@ class _ChapterSpec {
 const _chapters = <_ChapterSpec>[
   _ChapterSpec(
     indexLabel: '01',
-    title: 'Progressive blur.',
-    subtitle: 'Optical edges that dissolve without a seam.',
-    accent: Color(0xFFE05246),
-    stageWidth: 320,
-    stageHeight: 560,
-    stageRadius: 42,
+    title: 'Readable feeds.',
+    subtitle: 'Scroll tracklists cleanly under headers and mini-players.',
+    accent: Color(0xFFFA4D56),
+    stageWidth: 324,
+    stageHeight: 576,
+    stageRadius: 44,
   ),
   _ChapterSpec(
     indexLabel: '02',
-    title: 'Zero ghosting.',
-    subtitle: 'Four-octave optical falloff vs. single-sigma mask.',
-    accent: Color(0xFF8B5CF6),
-    stageWidth: 360,
-    stageHeight: 520,
-    stageRadius: 34,
+    title: 'Clear map HUDs.',
+    subtitle: 'Frame live routes so turn banners never clash with streets.',
+    accent: Color(0xFF10B981),
+    stageWidth: 332,
+    stageHeight: 576,
+    stageRadius: 44,
   ),
   _ChapterSpec(
     indexLabel: '03',
-    title: 'Blur behind.',
-    subtitle: 'Drop SoftEdgeBackdrop into any AppBar or dock.',
-    accent: Color(0xFF06B6D4),
-    stageWidth: 320,
-    stageHeight: 560,
-    stageRadius: 42,
+    title: 'Editorial cards.',
+    subtitle:
+        'Keep pricing and titles legible over sunlit or dark photography.',
+    accent: Color(0xFFD97706),
+    stageWidth: 348,
+    stageHeight: 468,
+    stageRadius: 30,
   ),
   _ChapterSpec(
     indexLabel: '04',
-    title: 'Editorial cards.',
-    subtitle: 'Fractional depth, tint color, and vibrancy.',
-    accent: Color(0xFFD97706),
-    stageWidth: 340,
-    stageHeight: 440,
-    stageRadius: 28,
+    title: 'Borderless bars.',
+    subtitle: 'Replace rigid AppBars with SoftEdgeBackdrop in chats.',
+    accent: Color(0xFF3B82F6),
+    stageWidth: 324,
+    stageHeight: 576,
+    stageRadius: 44,
   ),
   _ChapterSpec(
     indexLabel: '05',
-    title: 'Every edge.',
-    subtitle: 'Four edges unified with seamless corners.',
-    accent: Color(0xFF10B981),
-    stageWidth: 400,
-    stageHeight: 400,
-    stageRadius: 32,
+    title: 'Zero ghosting.',
+    subtitle: 'Compare 4-octave progressive falloff against a single blur.',
+    accent: Color(0xFF8B5CF6),
+    stageWidth: 360,
+    stageHeight: 536,
+    stageRadius: 34,
   ),
   _ChapterSpec(
     indexLabel: '06',
-    title: 'Shape it.',
-    subtitle: 'Tune sigma, depth, and falloff in real time.',
+    title: 'Live viewfinders.',
+    subtitle: 'Float camera & video controls over bright real-time footage.',
+    accent: Color(0xFFEAB308),
+    stageWidth: 324,
+    stageHeight: 576,
+    stageRadius: 44,
+  ),
+  _ChapterSpec(
+    indexLabel: '07',
+    title: 'Shape every edge.',
+    subtitle: 'Dial sigma, depth, curve, and GPU mode in real time.',
     accent: Color(0xFF6366F1),
-    stageWidth: 360,
-    stageHeight: 480,
-    stageRadius: 30,
+    stageWidth: 348,
+    stageHeight: 540,
+    stageRadius: 36,
   ),
 ];
 
-/// Minimal, Apple-style morphing scrollytelling showcase for `soft_edge_blur`.
+/// Minimal, Apple-style morphing scrollytelling showcase of real-life apps
+/// powered by `soft_edge_blur`.
 class SoftEdgeShowcasePage extends StatefulWidget {
   const SoftEdgeShowcasePage({super.key});
 
@@ -101,14 +112,10 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
 
   double _progress = 0.0;
 
-  // Chapter 1: interactive split comparison
-  double _splitFraction = 0.5;
-  bool _userDraggedSplit = false;
+  // Chapter 0: Music blur toggle
+  bool _musicBlurOn = true;
 
-  // Chapter 3: editorial card mood (0=Sand, 1=Nocturne, 2=Frost)
-  int _cardMood = 0;
-
-  // Chapter 4: toggleable four edges
+  // Chapter 1: Navigation map active edges
   final Set<EdgeType> _activeMapEdges = <EdgeType>{
     EdgeType.topEdge,
     EdgeType.bottomEdge,
@@ -116,10 +123,25 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
     EdgeType.rightEdge,
   };
 
-  // Chapter 5: minimal playground state
+  // Chapter 2: Editorial stay card (0=Kyoto, 1=Tromsø, 2=Zermatt)
+  int _stayIndex = 0;
+  bool _stayLiked = true;
+
+  // Chapter 3: Messaging backdrop blur toggle
+  bool _chatBlurOn = true;
+
+  // Chapter 4: Interactive split comparison
+  double _splitFraction = 0.5;
+  bool _userDraggedSplit = false;
+
+  // Chapter 5: Pro Camera HUD blur toggle
+  bool _cameraBlurOn = true;
+
+  // Chapter 6: Studio playground state
   double _playSigma = 26.0;
-  double _playDepth = 150.0;
-  int _playCurveIndex = 1; // 0=Linear, 1=EaseOut, 2=EaseInOut
+  double _playDepth = 140.0;
+  int _playCurveIndex = 1; // 0=Linear, 1=Ease Out, 2=Ease In-Out
+  int _playModeIndex = 0; // 0=Progressive, 1=Hybrid, 2=Fast
   bool _copiedInstall = false;
 
   @override
@@ -127,10 +149,19 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
     super.initState();
     _ambientTicker = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 18),
+      duration: const Duration(seconds: 22),
     )..repeat();
 
     _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Precache local photos so morphing between chapters is instant & flicker-free.
+    for (final path in ShowcasePhotos.all) {
+      precacheImage(AssetImage(path), context);
+    }
   }
 
   void _onScroll() {
@@ -218,11 +249,11 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
 
     // Continuously morph stage geometry & ambient glow between chapters.
     final double maxStageW = isWide
-        ? math.min(screen.width * 0.44, 460)
+        ? math.min(screen.width * 0.44, 440)
         : math.min(screen.width - 48, 360);
     final double maxStageH = isWide
-        ? math.min(screen.height - 150, 600)
-        : math.min(screen.height * 0.56, 480);
+        ? math.min(screen.height - 140, 610)
+        : math.min(screen.height * 0.56, 500);
 
     final double rawW = ui.lerpDouble(specA.stageWidth, specB.stageWidth, t)!;
     final double rawH = ui.lerpDouble(specA.stageHeight, specB.stageHeight, t)!;
@@ -246,8 +277,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
           backgroundColor: const Color(0xFF09090B),
           body: Stack(
             children: [
-              // 1. Underlying full-height scroll track (enables native trackpad
-              //    & touch vertical scrolling anywhere on the canvas).
+              // 1. Underlying full-height scroll track.
               ScrollConfiguration(
                 behavior: ScrollConfiguration.of(
                   context,
@@ -338,13 +368,13 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                 ),
               ),
 
-              // 4. Centerpiece: ONE focused chapter + ONE morphing live stage.
+              // 4. Centerpiece: ONE focused chapter + ONE morphing live app stage.
               Positioned.fill(
                 child: SafeArea(
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: isWide ? 64 : 20,
-                      vertical: isWide ? 56 : 52,
+                      vertical: isWide ? 52 : 48,
                     ),
                     child: isWide
                         ? Row(
@@ -396,7 +426,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                                 ambientAccent: ambientAccent,
                                 centered: true,
                               ),
-                              const SizedBox(height: 22),
+                              const SizedBox(height: 18),
                               _buildMorphingStage(
                                 width: stageW,
                                 height: stageH,
@@ -436,7 +466,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: 20,
+                bottom: 18,
                 child: IgnorePointer(
                   child: Opacity(
                     opacity: (1.0 - _progress * 3.0).clamp(0.0, 1.0),
@@ -550,9 +580,18 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
         ),
         const SizedBox(height: 20),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 280),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
+          duration: const Duration(milliseconds: 240),
+          switchInCurve: const Interval(0.45, 1.0, curve: Curves.easeOutCubic),
+          switchOutCurve: const Interval(0.45, 1.0, curve: Curves.easeInCubic),
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            );
+          },
           child: KeyedSubtree(
             key: ValueKey<int>(activeIndex),
             child: _buildMinimalControl(activeIndex, ambientAccent, centered),
@@ -563,57 +602,35 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
   }
 
   Widget _buildMinimalControl(int index, Color accent, bool centered) {
+    final wrapAlign = centered ? WrapAlignment.center : WrapAlignment.start;
+
     switch (index) {
       case 0:
-        return Text(
-          'SoftEdgeBlur.vertical()',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 12.5,
-            color: Colors.white.withValues(alpha: 0.42),
-          ),
-        );
-
-      case 1:
-        return Text(
-          'Drag the divider to compare',
-          style: TextStyle(
-            fontSize: 12.5,
-            color: Colors.white.withValues(alpha: 0.45),
-          ),
-        );
-
-      case 2:
-        return Text(
-          'SoftEdgeBackdrop.top()',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 12.5,
-            color: Colors.white.withValues(alpha: 0.42),
-          ),
-        );
-
-      case 3:
-        const moods = <(String, Color)>[
-          ('Sand', Color(0xFFE1B369)),
-          ('Nocturne', Color(0xFF6366F1)),
-          ('Frost', Color(0xFFE2E8F0)),
-        ];
         return Wrap(
-          alignment: centered ? WrapAlignment.center : WrapAlignment.start,
-          spacing: 8,
+          alignment: wrapAlign,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
           children: [
-            for (int i = 0; i < moods.length; i++)
-              _MinimalPill(
-                label: moods[i].$1,
-                dotColor: moods[i].$2,
-                selected: _cardMood == i,
-                onTap: () => setState(() => _cardMood = i),
+            _MinimalPill(
+              label: _musicBlurOn ? 'Blur On' : 'Blur Off',
+              dotColor: _musicBlurOn ? accent : const Color(0xFF52525B),
+              selected: _musicBlurOn,
+              accent: accent,
+              onTap: () => setState(() => _musicBlurOn = !_musicBlurOn),
+            ),
+            Text(
+              'SoftEdgeBlur.vertical()',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: Colors.white.withValues(alpha: 0.42),
               ),
+            ),
           ],
         );
 
-      case 4:
+      case 1:
         const labels = <(EdgeType, String)>[
           (EdgeType.topEdge, 'Top'),
           (EdgeType.bottomEdge, 'Bottom'),
@@ -621,7 +638,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
           (EdgeType.rightEdge, 'Right'),
         ];
         return Wrap(
-          alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+          alignment: wrapAlign,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -643,8 +660,88 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
           ],
         );
 
+      case 2:
+        const stays = <(String, Color)>[
+          ('Kyoto', Color(0xFFE09F5A)),
+          ('Tromsø', Color(0xFF34D399)),
+          ('Zermatt', Color(0xFFE2E8F0)),
+        ];
+        return Wrap(
+          alignment: wrapAlign,
+          spacing: 8,
+          children: [
+            for (int i = 0; i < stays.length; i++)
+              _MinimalPill(
+                label: stays[i].$1,
+                dotColor: stays[i].$2,
+                selected: _stayIndex == i,
+                onTap: () => setState(() => _stayIndex = i),
+              ),
+          ],
+        );
+
+      case 3:
+        return Wrap(
+          alignment: wrapAlign,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            _MinimalPill(
+              label: _chatBlurOn ? 'Blur On' : 'Blur Off',
+              dotColor: _chatBlurOn ? accent : const Color(0xFF52525B),
+              selected: _chatBlurOn,
+              accent: accent,
+              onTap: () => setState(() => _chatBlurOn = !_chatBlurOn),
+            ),
+            Text(
+              'SoftEdgeBackdrop',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: Colors.white.withValues(alpha: 0.42),
+              ),
+            ),
+          ],
+        );
+
+      case 4:
+        return Text(
+          'Drag the divider across the photos',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Colors.white.withValues(alpha: 0.46),
+          ),
+        );
+
       case 5:
+        return Wrap(
+          alignment: wrapAlign,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            _MinimalPill(
+              label: _cameraBlurOn ? 'Blur On' : 'Blur Off',
+              dotColor: _cameraBlurOn ? accent : const Color(0xFF52525B),
+              selected: _cameraBlurOn,
+              accent: accent,
+              onTap: () => setState(() => _cameraBlurOn = !_cameraBlurOn),
+            ),
+            Text(
+              'SoftEdgeBackdrop.top() + .bottom()',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: Colors.white.withValues(alpha: 0.42),
+              ),
+            ),
+          ],
+        );
+
+      case 6:
         const curveNames = ['Linear', 'Ease Out', 'Ease In-Out'];
+        const modeNames = ['Progressive', 'Hybrid', 'Fast'];
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: centered
@@ -664,23 +761,39 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                     accent: accent,
                     onChanged: (v) => setState(() => _playSigma = v),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   _QuietSlider(
                     label: 'Depth',
                     valueLabel: '${_playDepth.toStringAsFixed(0)}px',
                     value: _playDepth,
                     min: 40,
-                    max: 240,
+                    max: 220,
                     accent: accent,
                     onChanged: (v) => setState(() => _playDepth = v),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Wrap(
-              alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+              alignment: wrapAlign,
               spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (int i = 0; i < modeNames.length; i++)
+                  _MinimalPill(
+                    label: modeNames[i],
+                    selected: _playModeIndex == i,
+                    accent: accent,
+                    onTap: () => setState(() => _playModeIndex = i),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: wrapAlign,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (int i = 0; i < curveNames.length; i++)
                   _MinimalPill(
@@ -691,7 +804,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             _InstallCopyChip(
               copied: _copiedInstall,
               onTap: _copyInstallCommand,
@@ -757,13 +870,13 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                   child: _buildChapterStage(nextIndex),
                 ),
               ),
-            // Crisp hairline glass border around the morphing stage frame.
+            // Crisp hairline glass bezel around the morphing device/card frame.
             IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(radius),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
+                    color: Colors.white.withValues(alpha: 0.14),
                     width: 1,
                   ),
                 ),
@@ -782,17 +895,27 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
         final phase = _ambientTicker.value;
         switch (index) {
           case 0:
-            return _buildHeroDemo(phase);
+            return MusicAppDemo(phase: phase, blurEnabled: _musicBlurOn);
           case 1:
-            return _buildComparisonDemo(phase);
+            return NavigationMapDemo(
+              phase: phase,
+              activeEdges: _activeMapEdges,
+            );
           case 2:
-            return _buildBackdropDemo(phase);
+            return TravelStayCardDemo(
+              stayIndex: _stayIndex,
+              phase: phase,
+              liked: _stayLiked,
+              onToggleLike: () => setState(() => _stayLiked = !_stayLiked),
+            );
           case 3:
-            return _buildEditorialCardDemo(phase);
+            return MessagingAppDemo(phase: phase, blurEnabled: _chatBlurOn);
           case 4:
-            return _buildFourEdgesMapDemo(phase);
+            return _buildPhotosComparisonDemo(phase);
           case 5:
-            return _buildPlaygroundDemo(phase);
+            return ProCameraHudDemo(phase: phase, blurEnabled: _cameraBlurOn);
+          case 6:
+            return _buildStudioPlaygroundDemo(phase);
           default:
             return const SizedBox.shrink();
         }
@@ -800,20 +923,9 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
     );
   }
 
-  /// Chapter 0: Hero vertical progressive blur on drifting editorial feed.
-  Widget _buildHeroDemo(double phase) {
-    return SoftEdgeBlur.vertical(
-      topSize: 135,
-      bottomSize: 135,
-      sigma: 28,
-      mode: BlurMode.progressive,
-      vibrancy: 0.2,
-      child: DriftingFeedContent(phase: phase),
-    );
-  }
-
-  /// Chapter 1: Interactive split comparing `BlurMode.fast` vs `BlurMode.progressive`.
-  Widget _buildComparisonDemo(double phase) {
+  /// Chapter 4: Interactive split comparing `BlurMode.fast` vs `BlurMode.progressive`
+  /// on a real iOS Photos gallery.
+  Widget _buildPhotosComparisonDemo(double phase) {
     final autoSplit = 0.5 + 0.24 * math.sin(phase * math.pi * 4);
     final split = _userDraggedSplit ? _splitFraction : autoSplit;
 
@@ -821,7 +933,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final dividerX = (split * w).clamp(28.0, w - 28.0);
-        final feed = DriftingFeedContent(phase: phase * 0.65, compact: true);
+        final gallery = RealPhotosGalleryContent(phase: phase * 0.7);
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -840,15 +952,13 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Right side: 4-octave Apple-style optical progressive blur
               SoftEdgeBlur.vertical(
                 topSize: 175,
                 bottomSize: 150,
                 sigma: 30,
                 mode: BlurMode.progressive,
-                child: feed,
+                child: gallery,
               ),
-              // Left side clipped: single-sigma fast blur
               ClipRect(
                 clipper: _LeftSplitClipper(dividerX),
                 child: SoftEdgeBlur.vertical(
@@ -856,18 +966,16 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                   bottomSize: 150,
                   sigma: 30,
                   mode: BlurMode.fast,
-                  child: feed,
+                  child: gallery,
                 ),
               ),
-              // Hairline divider
               Positioned(
                 left: dividerX - 0.75,
                 top: 0,
                 bottom: 0,
                 width: 1.5,
-                child: ColoredBox(color: Colors.white.withValues(alpha: 0.78)),
+                child: ColoredBox(color: Colors.white.withValues(alpha: 0.8)),
               ),
-              // Minimal drag handle
               Positioned(
                 left: dividerX - 16,
                 top: constraints.maxHeight * 0.5 - 16,
@@ -875,7 +983,7 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF18181B).withValues(alpha: 0.9),
+                    color: const Color(0xFF18181B).withValues(alpha: 0.92),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.6),
@@ -891,7 +999,6 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
                   ),
                 ),
               ),
-              // Subtle labels
               const Positioned(top: 16, left: 14, child: _MicroTag('Fast')),
               const Positioned(
                 top: 16,
@@ -905,148 +1012,104 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
     );
   }
 
-  /// Chapter 2: `SoftEdgeBackdrop` floating AppBar + bottom dock over live gallery.
-  Widget _buildBackdropDemo(double phase) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DriftingGalleryContent(phase: phase),
-        // Top floating header
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 112,
-          child: SoftEdgeBackdrop.top(
-            sigma: 26,
-            vibrancy: 0.25,
-            tintColor: const Color(0xFF09090B).withValues(alpha: 0.25),
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(20, 22, 20, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Moments',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  Spacer(),
-                  Icon(Icons.search_rounded, color: Colors.white, size: 22),
-                ],
-              ),
-            ),
-          ),
-        ),
-        // Bottom floating dock
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 108,
-          child: SoftEdgeBackdrop.bottom(
-            sigma: 26,
-            vibrancy: 0.25,
-            tintColor: const Color(0xFF09090B).withValues(alpha: 0.28),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 22),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    const Icon(
-                      Icons.photo_library_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                    Icon(
-                      Icons.explore_outlined,
-                      color: Colors.white.withValues(alpha: 0.55),
-                      size: 22,
-                    ),
-                    Icon(
-                      Icons.favorite_border_rounded,
-                      color: Colors.white.withValues(alpha: 0.55),
-                      size: 22,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Chapter 3: Editorial card with `AnimatedSoftEdgeBlur`, `sizeFraction`, tint, vibrancy.
-  Widget _buildEditorialCardDemo(double phase) {
-    final (tint, title, subtitle, textColor) = switch (_cardMood) {
-      1 => (
-        const Color(0xFF1E1B4B).withValues(alpha: 0.55),
-        'Nordic Glasshouse',
-        'Tromsø · \$310 / night',
-        Colors.white,
-      ),
-      2 => (
-        Colors.white.withValues(alpha: 0.45),
-        'Alpine Pavilion',
-        'Zermatt · \$420 / night',
-        const Color(0xFF0F172A),
-      ),
-      _ => (
-        const Color(0xFFE1B369).withValues(alpha: 0.48),
-        'Desert Retreat',
-        'Kyoto · \$240 / night',
-        Colors.white,
-      ),
+  /// Chapter 6: Interactive studio playground over a real Photos gallery + floating chrome.
+  Widget _buildStudioPlaygroundDemo(double phase) {
+    final Curve? curve = switch (_playCurveIndex) {
+      1 => Curves.easeOut,
+      2 => Curves.easeInOut,
+      _ => null,
+    };
+    final BlurMode mode = switch (_playModeIndex) {
+      1 => BlurMode.hybrid,
+      2 => BlurMode.fast,
+      _ => BlurMode.progressive,
     };
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        AnimatedSoftEdgeBlur(
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeOutCubic,
+        SoftEdgeBlur(
+          mode: mode,
           edges: [
+            EdgeBlur.top(
+              size: _playDepth,
+              sigma: _playSigma,
+              curve: curve,
+              tintColor: const Color(0xFF09090B).withValues(alpha: 0.24),
+            ),
             EdgeBlur.bottom(
-              sizeFraction: 0.48,
-              sigma: 26,
-              tintColor: tint,
-              vibrancy: 0.28,
+              size: _playDepth,
+              sigma: _playSigma,
+              curve: curve,
+              tintColor: const Color(0xFF09090B).withValues(alpha: 0.26),
             ),
           ],
-          child: EditorialCardArtwork(moodIndex: _cardMood, phase: phase),
+          child: RealPhotosGalleryContent(phase: phase * 0.75),
+        ),
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PhoneStatusBar(showIsland: false),
+              Padding(
+                padding: EdgeInsets.fromLTRB(18, 4, 18, 0),
+                child: Row(
+                  children: [
+                    Text(
+                      'Library',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    Spacer(),
+                    Text(
+                      'Select',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         Positioned(
-          left: 22,
-          right: 22,
-          bottom: 22,
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 350),
-            style: TextStyle(color: textColor),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          bottom: 18,
+          left: 24,
+          right: 24,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF18181F).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                  ),
+                  'Years',
+                  style: TextStyle(color: Colors.white60, fontSize: 11.5),
                 ),
-                const SizedBox(height: 4),
                 Text(
-                  subtitle,
+                  'Months',
+                  style: TextStyle(color: Colors.white60, fontSize: 11.5),
+                ),
+                Text(
+                  'All Photos',
                   style: TextStyle(
-                    fontSize: 13.5,
-                    color: textColor.withValues(alpha: 0.78),
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -1054,41 +1117,6 @@ class _SoftEdgeShowcasePageState extends State<SoftEdgeShowcasePage>
           ),
         ),
       ],
-    );
-  }
-
-  /// Chapter 4: Unified 4-edge frame blur on a live drifting vector map.
-  Widget _buildFourEdgesMapDemo(double phase) {
-    return AnimatedSoftEdgeBlur(
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutCubic,
-      edges: [
-        for (final type in _activeMapEdges)
-          EdgeBlur(
-            type: type,
-            size: 86,
-            sigma: 22,
-            tintColor: const Color(0xFF09090B).withValues(alpha: 0.22),
-          ),
-      ],
-      child: DriftingVectorMap(phase: phase),
-    );
-  }
-
-  /// Chapter 5: Interactive falloff playground.
-  Widget _buildPlaygroundDemo(double phase) {
-    final Curve? curve = switch (_playCurveIndex) {
-      1 => Curves.easeOut,
-      2 => Curves.easeInOut,
-      _ => null,
-    };
-
-    return SoftEdgeBlur(
-      edges: [
-        EdgeBlur.top(size: _playDepth, sigma: _playSigma, curve: curve),
-        EdgeBlur.bottom(size: _playDepth, sigma: _playSigma, curve: curve),
-      ],
-      child: PlaygroundCanvas(phase: phase),
     );
   }
 }
@@ -1113,9 +1141,9 @@ class _MicroTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
+        color: Colors.black.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
       ),
       child: Text(
         label,
